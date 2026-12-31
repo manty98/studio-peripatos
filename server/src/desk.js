@@ -37,6 +37,8 @@ export class Counter extends DurableObject {
       'visits (email TEXT PRIMARY KEY, at INTEGER NOT NULL)',
       // the trips people build while logged in: so they find them on another phone, and so the team can read them while testing
       'plans (id TEXT PRIMARY KEY, email TEXT NOT NULL, first INTEGER NOT NULL, at INTEGER NOT NULL, title TEXT NOT NULL, place TEXT NOT NULL, line TEXT NOT NULL, asked TEXT NOT NULL, changes INTEGER NOT NULL, ai INTEGER NOT NULL, saved INTEGER NOT NULL, test INTEGER NOT NULL, text TEXT NOT NULL, body TEXT NOT NULL, no TEXT NOT NULL)',
+      // one invite link for each tester. devices: phones and laptops it was opened on
+      'links (code TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, made INTEGER NOT NULL, opens INTEGER NOT NULL DEFAULT 0, devices INTEGER NOT NULL DEFAULT 0, last INTEGER NOT NULL DEFAULT 0)',
       // numbers with nobody's name on them. picks: what happened to each skill. sittings: one line for each visit. gap: days since that device was last here, -1 for never
       'picks (day TEXT NOT NULL, what TEXT NOT NULL, cat TEXT NOT NULL, skill TEXT NOT NULL, place TEXT NOT NULL, country TEXT NOT NULL, city TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what, cat, skill, place, country, city))',
       'sittings (id TEXT PRIMARY KEY, day TEXT NOT NULL, country TEXT NOT NULL, source TEXT NOT NULL, phone INTEGER NOT NULL, gap INTEGER NOT NULL, secs INTEGER NOT NULL, skills INTEGER NOT NULL, trips INTEGER NOT NULL, changes INTEGER NOT NULL, got INTEGER NOT NULL, saved INTEGER NOT NULL, shared INTEGER NOT NULL, asked INTEGER NOT NULL)'
@@ -45,6 +47,7 @@ export class Counter extends DurableObject {
     for (const c of ['source', 'why', 'note']) if (!this.one("SELECT name FROM pragma_table_info('skills') WHERE name = ?", c)) this.sql.exec(`ALTER TABLE skills ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
     if (!this.one("SELECT name FROM pragma_table_info('people') WHERE name = 'checked'")) this.sql.exec('ALTER TABLE people ADD COLUMN checked INTEGER NOT NULL DEFAULT 0');
     for (const c of ['no', 'trip']) if (!this.one("SELECT name FROM pragma_table_info('people') WHERE name = ?", c)) this.sql.exec(`ALTER TABLE people ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
+    if (!this.one("SELECT name FROM pragma_table_info('logins') WHERE name = 'link'")) this.sql.exec("ALTER TABLE logins ADD COLUMN link TEXT NOT NULL DEFAULT ''");
     if (this.get('door') !== '1') { this.put('closed', 'all'); this.put('door', '1') } // 1 January 2027: the whole site went behind the door
     if (this.get('found') !== '1') { const t = Date.now(); for (const [n, p, f, w] of FOUND) { const india = /, India$/.test(p); this.sql.exec("INSERT OR IGNORE INTO skills (key, name, place, first, last, family, home, abroad, source, why) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'found', ?)", tidy(n), n, p, t, t, f, india ? p : '', india ? '' : p, w) } this.put('found', '1') }
   }
@@ -70,13 +73,25 @@ export class Counter extends DurableObject {
   gate() { return {id: this.client(), closed: this.closed(), door: this.level() === 'all'} }
   async enter(key) { const e = await this.tester(key); if (e) this.sql.exec('INSERT INTO visits (email, at) VALUES (?, ?) ON CONFLICT (email) DO UPDATE SET at = excluded.at', e, Date.now()); return !!e }
   // kept for ninety days, and never with an address of the device or the place
-  log(what, email = '', name = '') {
+  log(what, email = '', name = '', link = '') {
+    const l = link && this.one('SELECT code FROM links WHERE code = ?', link)?.code || '';
     const old = Date.now() - 90 * 864e5; this.sql.exec('DELETE FROM logins WHERE at < ?', old); this.sql.exec('DELETE FROM visits WHERE at < ?', old);
-    this.sql.exec('INSERT INTO logins (at, what, email, name) VALUES (?, ?, ?, ?)', Date.now(), what, email, name);
+    this.sql.exec('INSERT INTO logins (at, what, email, name, link) VALUES (?, ?, ?, ?, ?)', Date.now(), what, email, name, l);
     this.sql.exec('DELETE FROM logins WHERE id <= (SELECT MAX(id) FROM logins) - 5000');
     if (what === 'in') this.sql.exec('INSERT INTO visits (email, at) VALUES (?, ?) ON CONFLICT (email) DO UPDATE SET at = excluded.at', email, Date.now());
   }
-  away(who, email, name) { if (this.room(who, 'away', 10, 300)) this.log('away', email, name) }
+  away(who, email, name, link) { if (this.room(who, 'away', 10, 300)) this.log('away', email, name, link) }
+  // every tester has one link, and the link goes when the tester goes
+  tie() {
+    const t = this.testers(), A = 'abcdefghjkmnpqrstuvwxyz23456789', have = this.all('SELECT code, email FROM links');
+    for (const l of have) if (!t.includes(l.email)) { this.sql.exec('DELETE FROM links WHERE code = ?', l.code); this.sql.exec("UPDATE logins SET link = '' WHERE link = ?", l.code) }
+    for (const e of t) if (!have.some(l => l.email === e)) this.sql.exec('INSERT INTO links (code, name, email, made) VALUES (?, ?, ?, ?)', [...crypto.getRandomValues(new Uint8Array(10))].map(x => A[x % A.length]).join(''), '', e, Date.now());
+  }
+  holder(code) { const l = this.one('SELECT name, email FROM links WHERE code = ?', code); return l ? l.name || l.email : '' }
+  async opened(who, token, code, fresh) {
+    if (!this.holder(code) || await this.team(token) || !this.room(who, 'opened', 60, 3000)) return false;
+    this.sql.exec('UPDATE links SET opens = opens + 1, devices = devices + ?, last = ? WHERE code = ?', fresh ? 1 : 0, Date.now(), code); return true;
+  }
   async pass(email) { const t = random(), now = Date.now(); this.sql.exec('DELETE FROM passes WHERE until < ?', now); this.sql.exec('INSERT INTO passes (id, email, until) VALUES (?, ?, ?)', await sha(t), email, now + MONTH); return t }
   // taking someone off the list stops their pass at once
   async tester(key) { if (!/^[0-9a-f]{64}$/.test(key)) return ''; const r = this.one('SELECT email, until FROM passes WHERE id = ?', await sha(key)); return r && r.until > Date.now() && this.allowed(r.email) ? r.email : '' }
@@ -96,6 +111,7 @@ export class Counter extends DurableObject {
 
   // ---- what the website sends ----
   async person(who, token, p) {
+    if (p.kind === 'tester' && p.link && this.holder(p.link)) { p.body = 'Came with the invite link of ' + this.holder(p.link); if (this.room(who, 'away', 10, 300)) this.log('ask', p.contact.toLowerCase(), p.name, p.link) }
     if (!this.room(who, 'people', 40, 3000)) return false;
     if (p.kind === 'tester' && this.one("SELECT id FROM people WHERE kind = 'tester' AND contact = ? AND status = 'new'", p.contact)) return true;
     const test = await this.team(token) ? 1 : 0, device = p.device ? await sha(p.device) : '';
@@ -194,13 +210,14 @@ export class Counter extends DurableObject {
 
   // ---- what the desk shows and changes. Every one checks the login first ----
   async see(token, defaults) {
-    if (!await this.team(token)) return null; const d = day(), from = day(Date.now() - 29 * 864e5);
+    if (!await this.team(token)) return null; this.tie(); const d = day(), from = day(Date.now() - 29 * 864e5);
     const seen = Object.fromEntries(this.all('SELECT email, at FROM visits').map(v => [v.email, v.at])), last = Object.fromEntries(this.all("SELECT email, MAX(at) at FROM logins WHERE what = 'in' GROUP BY email").map(v => [v.email, v.at]));
     const testers = await Promise.all([...new Set([...this.testers(), ...this.emails()])].map(async e => ({email: e, last: last[e] || 0, seen: seen[e] || 0, ai: this.has(d, 't ' + (await sha(d + e)).slice(0, 24))})));
     return {
       // no name or email here on purpose: a trip gets a name only when its owner writes to us with it
       plans: this.all("SELECT id, at, title, place, line, asked, changes, ai, saved, test, no FROM plans ORDER BY at DESC LIMIT 300"),
-      logins: this.all('SELECT at, what, email, name FROM logins ORDER BY id DESC LIMIT 500'), testers,
+      links: this.all('SELECT * FROM links ORDER BY made DESC LIMIT 300').map(l => ({...l, others: this.all("SELECT email, MAX(name) name, MAX(at) at, COUNT(*) n, SUM(what = 'in') inside FROM logins WHERE link = ? AND email <> '' AND email <> ? GROUP BY email ORDER BY at DESC LIMIT 30", l.code, l.email), self: l.email && this.one("SELECT COUNT(*) n FROM logins WHERE link = ? AND email = ? AND what = 'in'", l.code, l.email)?.n || 0})),
+      logins: this.all('SELECT at, what, email, name, link FROM logins ORDER BY id DESC LIMIT 500'), testers,
       people: this.all('SELECT id, at, kind, name, contact, country, title, body, grade, score, status, note, test, checked, no, trip FROM people ORDER BY id DESC LIMIT 500'),
       skills: this.all('SELECT * FROM skills ORDER BY asked * 3 + seen DESC, last DESC, name LIMIT 2000').map(s => ({...s, words: JSON.parse(s.words || '[]')})),
       trips: this.all('SELECT skill, place, SUM(n) n, SUM(CASE WHEN ai = 1 THEN n ELSE 0 END) ai FROM trips WHERE day >= ? GROUP BY skill, place ORDER BY n DESC LIMIT 100', from),
@@ -213,6 +230,13 @@ export class Counter extends DurableObject {
     if (b.do === 'person') { if (!STATUS.includes(b.status)) return {error: 'bad'}; this.sql.exec('UPDATE people SET status = ?, note = ? WHERE id = ?', b.status, s(b.note, 2000), Number(b.id)) }
     else if (b.do === 'remove') this.sql.exec('DELETE FROM people WHERE id = ?', Number(b.id));
     else if (b.do === 'cleartests') this.sql.exec('DELETE FROM people WHERE test = 1');
+    // adding a tester puts them on the list and makes their own link, in one go. Nobody gets on the list any other way than by the team's hand
+    else if (b.do === 'addtester') {
+      const name = s(b.name, 60), email = s(b.email, 120).toLowerCase(), l = this.testers(); if (!/^[^\s@,]+@[^\s@,]+\.[^\s@,]{2,}$/.test(email)) return {error: 'email'};
+      const had = l.includes(email); if (!had) { if (l.length >= 100) return {error: 'full'}; this.put('testers', [...l, email].join(',')) }
+      this.tie(); if (name) this.sql.exec('UPDATE links SET name = ? WHERE email = ?', name, email); return {ok: true, had, code: this.one('SELECT code FROM links WHERE email = ?', email).code};
+    }
+    else if (b.do === 'droptester') { const email = s(b.email, 120).toLowerCase(); this.put('testers', this.testers().filter(x => x !== email).join(',')); this.sql.exec('DELETE FROM passes WHERE email = ?', email); this.tie() }
     else if (b.do === 'dropplan') this.sql.exec('DELETE FROM plans WHERE id = ?', s(b.id, 60));
     else if (b.do === 'dropmytests') this.sql.exec('DELETE FROM plans WHERE test = 1');
     else if (b.do === 'addskills') {
