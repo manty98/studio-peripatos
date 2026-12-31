@@ -78,7 +78,7 @@ export default {
 // ---- the team's page. Only our own address may talk to it, and only with the login cookie ----
 function page() {
   const n = crypto.randomUUID().replace(/-/g, '');
-  return new Response(PAGE.replaceAll('__NONCE__', n), {headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+  return new Response(PAGE.replaceAll('__NONCE__', n), {headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${n}' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; font-src 'self'; img-src 'self' data:; connect-src 'self' https://accounts.google.com/gsi/; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`}});
 }
 async function admin(req, env, desk, what, url, say) {
