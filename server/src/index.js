@@ -28,7 +28,7 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, {status: ok ? 204 : 403, headers: {...head, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400'}});
     if (path === '/trip' && req.method === 'GET') return say({name: 'Studio Peripatos AI', ok: true});
     if (path === '/api/skills' && req.method === 'GET') return say(await desk.live(), 200, {'Cache-Control': 'public, max-age=300'});
-    if (req.method !== 'POST' || !['/trip', '/api/person', '/api/skill', '/api/count', '/api/forget'].includes(path)) return say({error: 'not_found'}, 404);
+    if (req.method !== 'POST' || !['/trip', '/api/person', '/api/skill', '/api/count', '/api/forget', '/api/door'].includes(path)) return say({error: 'not_found'}, 404);
     if (!ok) return say({error: 'not_allowed'}, 403);
 
     const raw = await req.text();
@@ -41,6 +41,7 @@ export default {
         if (!KINDS.includes(p.kind) || !/@|\d{5}/.test(p.contact.replace(/[ ()-]/g, ''))) return say({error: 'bad_request'}, 400);
         return await desk.person(me, token, p) ? say({ok: true}) : say({error: 'limit'}, 429);
       }
+      if (path === '/api/door') return say({team: await desk.door(me, line(b.email, 120))});
       if (path === '/api/forget') return await desk.forget(me, line(b.device, 80)) ? say({ok: true}) : say({error: 'limit'}, 429);
       if (path === '/api/skill') { const n = line(b.name, 60); if (n.length < 3 || /@|\d{4}|https?:/.test(n)) return say({error: 'bad_request'}, 400); return await desk.skill(me, n, line(b.place, 60), b.asked === true) ? say({ok: true}) : say({error: 'limit'}, 429) }
       if (path === '/api/count') { const n = line(b.skill, 60); if (!n) return say({error: 'bad_request'}, 400); await desk.trip(me, token, n, line(b.place, 60), b.ai === true); return say({ok: true}) }

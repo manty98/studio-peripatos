@@ -34,7 +34,7 @@ Cloudflare is connected to this repository and updates itself on every push to `
 
 ## The desk
 
-The team's private page is https://studio-peripatos.studioperipatos.workers.dev/admin. It shows the people who wrote to us, skills waiting for review, what people build, and the AI limits. "Open the site in test mode" removes the login wall and our daily limit.
+The team's private page is https://studio-peripatos.studioperipatos.workers.dev/admin. It shows the people who wrote to us, skills waiting for review, what people build, and the AI limits. "Open the site in test mode" removes the login wall and our daily limit. Typing a team email (set under Settings) at the website's own Log in button also leads here. The password is always needed, because the website does not check who owns an email.
 
 - The database and the login: `server/src/desk.js`. The page: `server/src/admin.html`. The website's side: `send.js`.
 - Forgotten the password? Put the scrambled form (SHA-256, small letters, no dashes) of a new one-time code in `SETUP` in `server/src/desk.js`, push, and set a new password on the page.

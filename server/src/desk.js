@@ -15,6 +15,8 @@ const random = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 const MONTH = 30 * 864e5, TRIES = 6, WAIT = 15 * 6e4;
 export const FAMILIES = ['craft', 'art', 'food', 'drink', 'martial', 'sport', 'water', 'adventure', 'dance', 'music', 'stage', 'style', 'nature', 'mind', 'wellness', 'tech'];
 export const STATUS = ['new', 'talking', 'won', 'closed'];
+// Typing one of these at the website's own login opens the desk's door. The password is still needed. Add more at the desk.
+const OWNER = 'studioperipatos@gmail.com';
 const tidy = s => String(s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 export class Counter extends DurableObject {
@@ -77,6 +79,8 @@ export class Counter extends DurableObject {
   live() { return this.all("SELECT name, family, home, abroad, words FROM skills WHERE status = 'live' ORDER BY rowid").map(s => ({n: s.name, f: s.family, d: s.home || '', o: s.abroad || '', a: JSON.parse(s.words || '[]')})) }
 
   // ---- the team login ----
+  emails() { return this.get('emails', OWNER).split(',').filter(Boolean) }
+  door(who, email) { return this.room(who, 'door', 60, 8000) && this.emails().includes(email.toLowerCase()) }
   ready() { return !!this.get('pass') && this.get('code') === SETUP }
   async team(token) { if (!token) return false; const r = this.one('SELECT until FROM sessions WHERE id = ?', await sha(token)); return !!r && r.until > Date.now() }
   async open() { const t = random(), now = Date.now(); this.sql.exec('DELETE FROM sessions WHERE until < ?', now); this.sql.exec('INSERT INTO sessions (id, until) VALUES (?, ?)', await sha(t), now + MONTH); return t }
@@ -109,7 +113,7 @@ export class Counter extends DurableObject {
       skills: this.all('SELECT * FROM skills ORDER BY asked * 3 + seen DESC, last DESC LIMIT 1000').map(s => ({...s, words: JSON.parse(s.words || '[]')})),
       trips: this.all('SELECT skill, place, SUM(n) n, SUM(CASE WHEN ai = 1 THEN n ELSE 0 END) ai FROM trips WHERE day >= ? GROUP BY skill, place ORDER BY n DESC LIMIT 100', from),
       days: this.all('SELECT day, SUM(n) n, SUM(CASE WHEN ai = 1 THEN n ELSE 0 END) ai FROM trips WHERE day >= ? GROUP BY day ORDER BY day', from),
-      today: {everyone: this.has(d, 'everyone'), team: this.has(d, 'team')}, settings: this.limits(defaults), families: FAMILIES
+      today: {everyone: this.has(d, 'everyone'), team: this.has(d, 'team')}, settings: {...this.limits(defaults), emails: this.emails()}, families: FAMILIES
     };
   }
   async change(token, b) {
@@ -127,6 +131,7 @@ export class Counter extends DurableObject {
       else return {error: 'bad'};
     } else if (b.do === 'settings') {
       const n = (v, a, z) => Math.min(z, Math.max(a, Math.round(Number(v)) || a));
+      if (b.emails !== undefined) { const l = [...new Set(s(b.emails, 1000).toLowerCase().split(/[\s,;]+/).filter(Boolean))]; if (l.length > 20 || l.some(x => !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x))) return {error: 'email'}; this.put('emails', l.join(',')) }
       this.put('ai', b.ai ? 'on' : 'off'); this.put('person', n(b.person, 1, 200)); this.put('total', n(b.total, 1, 5000));
     } else return {error: 'bad'};
     return {ok: true};
