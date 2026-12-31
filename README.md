@@ -33,6 +33,10 @@ Cloudflare is connected to this repository and updates itself on every push to `
 - Tests: `cd server && npm test`.
 - `.assetsignore` lists what Cloudflare must not show as web pages.
 
+## Google login
+
+Make a client ID in Google Cloud (Clients, Create client, Web application) with these JavaScript origins: `https://manty98.github.io` and `https://studio-peripatos.studioperipatos.workers.dev`. Paste it at the desk under Settings. The check is in `server/src/google.js`. There is no secret key to store.
+
 ## The desk
 
 The team's private page is https://studio-peripatos.studioperipatos.workers.dev/admin. It shows the people who wrote to us, skills waiting for review, what people build, and the AI limits. "Open the site in test mode" removes the login wall and our daily limit. Typing a team email (set under Settings) at the website's own Log in button also leads here. The password is always needed, because the website does not check who owns an email.

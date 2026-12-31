@@ -33,6 +33,7 @@ export class Counter extends DurableObject {
     ]) this.sql.exec('CREATE TABLE IF NOT EXISTS ' + t);
     // added later, so a database made before them gets them too
     for (const c of ['source', 'why', 'note']) if (!this.one("SELECT name FROM pragma_table_info('skills') WHERE name = ?", c)) this.sql.exec(`ALTER TABLE skills ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
+    if (!this.one("SELECT name FROM pragma_table_info('people') WHERE name = 'checked'")) this.sql.exec('ALTER TABLE people ADD COLUMN checked INTEGER NOT NULL DEFAULT 0');
     if (this.get('found') !== '1') { const t = Date.now(); for (const [n, p, f, w] of FOUND) { const india = /, India$/.test(p); this.sql.exec("INSERT OR IGNORE INTO skills (key, name, place, first, last, family, home, abroad, source, why) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'found', ?)", tidy(n), n, p, t, t, f, india ? p : '', india ? '' : p, w) } this.put('found', '1') }
   }
   all(q, ...a) { return this.sql.exec(q, ...a).toArray() }
@@ -65,7 +66,7 @@ export class Counter extends DurableObject {
     if (!this.room(who, 'people', 40, 3000)) return false;
     const test = await this.team(token) ? 1 : 0, device = p.device ? await sha(p.device) : '';
     if (p.kind === 'joined' && device && this.one("SELECT id FROM people WHERE device = ? AND contact = ? AND kind = 'joined'", device, p.contact)) return true;
-    this.sql.exec('INSERT INTO people (at, kind, name, contact, country, title, body, grade, score, device, test) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', Date.now(), p.kind, p.name, p.contact, p.country, p.title, p.body, p.grade, p.score, device, test);
+    this.sql.exec('INSERT INTO people (at, kind, name, contact, country, title, body, grade, score, device, test, checked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', Date.now(), p.kind, p.name, p.contact, p.country, p.title, p.body, p.grade, p.score, device, test, p.checked ? 1 : 0);
     return true;
   }
   async forget(who, device) { if (!device || !this.room(who, 'forget', 20, 3000)) return false; this.sql.exec('DELETE FROM people WHERE device = ?', await sha(device)); return true }
@@ -84,6 +85,10 @@ export class Counter extends DurableObject {
 
   // ---- the team login ----
   emails() { return this.get('emails', OWNER).split(',').filter(Boolean) }
+  client() { return this.get('google') }
+  // email comes from google.js, which has checked it
+  async known(email) { return this.ready() && this.emails().includes(email) ? {token: await this.open()} : {error: 'notteam'} }
+  isteam(email) { return this.emails().includes(email) }
   door(who, email) { return this.room(who, 'door', 60, 8000) && this.emails().includes(email.toLowerCase()) }
   ready() { return !!this.get('pass') && this.get('code') === SETUP }
   async team(token) { if (!token) return false; const r = this.one('SELECT until FROM sessions WHERE id = ?', await sha(token)); return !!r && r.until > Date.now() }
@@ -113,11 +118,11 @@ export class Counter extends DurableObject {
   async see(token, defaults) {
     if (!await this.team(token)) return null; const d = day(), from = day(Date.now() - 29 * 864e5);
     return {
-      people: this.all('SELECT id, at, kind, name, contact, country, title, body, grade, score, status, note, test FROM people ORDER BY id DESC LIMIT 500'),
+      people: this.all('SELECT id, at, kind, name, contact, country, title, body, grade, score, status, note, test, checked FROM people ORDER BY id DESC LIMIT 500'),
       skills: this.all('SELECT * FROM skills ORDER BY asked * 3 + seen DESC, last DESC, name LIMIT 2000').map(s => ({...s, words: JSON.parse(s.words || '[]')})),
       trips: this.all('SELECT skill, place, SUM(n) n, SUM(CASE WHEN ai = 1 THEN n ELSE 0 END) ai FROM trips WHERE day >= ? GROUP BY skill, place ORDER BY n DESC LIMIT 100', from),
       days: this.all('SELECT day, SUM(n) n, SUM(CASE WHEN ai = 1 THEN n ELSE 0 END) ai FROM trips WHERE day >= ? GROUP BY day ORDER BY day', from),
-      today: {everyone: this.has(d, 'everyone'), team: this.has(d, 'team')}, settings: {...this.limits(defaults), emails: this.emails()}, families: FAMILIES
+      today: {everyone: this.has(d, 'everyone'), team: this.has(d, 'team')}, settings: {...this.limits(defaults), emails: this.emails(), google: this.client()}, families: FAMILIES
     };
   }
   async change(token, b) {
@@ -145,6 +150,7 @@ export class Counter extends DurableObject {
       else return {error: 'bad'};
     } else if (b.do === 'settings') {
       const n = (v, a, z) => Math.min(z, Math.max(a, Math.round(Number(v)) || a));
+      if (b.google !== undefined) { const g = s(b.google, 200); if (g && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(g)) return {error: 'google'}; this.put('google', g) }
       if (b.emails !== undefined) { const l = [...new Set(s(b.emails, 1000).toLowerCase().split(/[\s,;]+/).filter(Boolean))]; if (l.length > 20 || l.some(x => !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x))) return {error: 'email'}; this.put('emails', l.join(',')) }
       this.put('ai', b.ai ? 'on' : 'off'); this.put('person', n(b.person, 1, 200)); this.put('total', n(b.total, 1, 5000));
     } else return {error: 'bad'};

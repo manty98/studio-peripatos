@@ -4,6 +4,7 @@
 // It also serves the team's desk at /admin and keeps what the website sends (see desk.js).
 import {RULES} from './rules.js';
 import {Counter, day, sha} from './desk.js';
+import {google} from './google.js';
 import PAGE from './admin.html';
 export {Counter};
 
@@ -28,7 +29,8 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, {status: ok ? 204 : 403, headers: {...head, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400'}});
     if (path === '/trip' && req.method === 'GET') return say({name: 'Studio Peripatos AI', ok: true});
     if (path === '/api/skills' && req.method === 'GET') return say(await desk.live(), 200, {'Cache-Control': 'public, max-age=300'});
-    if (req.method !== 'POST' || !['/trip', '/api/person', '/api/skill', '/api/count', '/api/forget', '/api/door'].includes(path)) return say({error: 'not_found'}, 404);
+    if (path === '/api/google' && req.method === 'GET') return say({id: await desk.client()}, 200, {'Cache-Control': 'public, max-age=120'});
+    if (req.method !== 'POST' || !['/trip', '/api/google', '/api/person', '/api/skill', '/api/count', '/api/forget', '/api/door'].includes(path)) return say({error: 'not_found'}, 404);
     if (!ok) return say({error: 'not_allowed'}, 403);
 
     const raw = await req.text();
@@ -40,6 +42,12 @@ export default {
         const p = {kind: b.kind, name: line(b.name, 60), contact: line(b.contact, 120), country: line(b.country, 60), title: line(b.title, 160), body: cut(b.body, 4000).trim(), grade: /^[ABC]$/.test(b.grade) ? b.grade : '', score: Math.min(100, Math.max(0, Math.round(Number(b.score)) || 0)), device: line(b.device, 80)};
         if (!KINDS.includes(p.kind) || !/@|\d{5}/.test(p.contact.replace(/[ ()-]/g, ''))) return say({error: 'bad_request'}, 400);
         return await desk.person(me, token, p) ? say({ok: true}) : say({error: 'limit'}, 429);
+      }
+      if (path === '/api/google') {
+        const g = await google(b.credential, await desk.client()); if (!g) return say({error: 'google'}, 403);
+        if (g.sure && await desk.isteam(g.email)) return say({team: true});
+        await desk.person(me, token, {kind: 'joined', name: g.name, contact: g.email, country: line(b.country, 60), title: line(b.title, 160), body: '', grade: '', score: 0, device: line(b.device, 80), checked: true});
+        return say({name: g.name, email: g.email});
       }
       if (path === '/api/door') return say({team: await desk.door(me, line(b.email, 120))});
       if (path === '/api/forget') return await desk.forget(me, line(b.device, 80)) ? say({ok: true}) : say({error: 'limit'}, 429);
@@ -70,12 +78,12 @@ export default {
 function page() {
   const n = crypto.randomUUID().replace(/-/g, '');
   return new Response(PAGE.replaceAll('__NONCE__', n), {headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
-    'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${n}'; style-src 'nonce-${n}'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`}});
+    'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${n}' https://accounts.google.com/gsi/client; style-src 'nonce-${n}' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; font-src 'self'; img-src 'self' data:; connect-src 'self' https://accounts.google.com/gsi/; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`}});
 }
 async function admin(req, env, desk, what, url, say) {
   const token = cookie(req), set = (t, age) => ({'Set-Cookie': `__Host-desk=${t}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}`});
   try {
-    if (req.method === 'GET' && what === 'me') return say({team: await desk.team(token), ready: await desk.ready()});
+    if (req.method === 'GET' && what === 'me') return say({team: await desk.team(token), ready: await desk.ready(), google: await desk.client()});
     if (req.method === 'GET' && what === 'all') { const r = await desk.see(token, limits(env)); return r ? say(r) : say({error: 'login'}, 401) }
     if (req.method !== 'POST') return say({error: 'not_found'}, 404);
     if (req.headers.get('Origin') !== url.origin) return say({error: 'not_allowed'}, 403);
@@ -85,6 +93,7 @@ async function admin(req, env, desk, what, url, say) {
       const me = await who(req), pass = cut(b.pass, 200), r = what === 'setup' ? await desk.setup(me, cut(b.code, 80), pass) : await desk.login(me, pass);
       return r.token ? say({ok: true}, 200, set(r.token, 2592000)) : say(r, r.error === 'wait' ? 429 : 403);
     }
+    if (what === 'google') { const g = await google(b.credential, await desk.client()), r = !g ? {error: 'google'} : g.sure ? await desk.known(g.email) : {error: 'notteam'}; return r.token ? say({ok: true}, 200, set(r.token, 2592000)) : say(r, 403) }
     if (what === 'logout') { if (await desk.team(token)) await desk.logout(token, b.everywhere === true); return say({ok: true}, 200, set('', 0)) }
     if (what === 'change') { const r = await desk.change(token, b); return !r ? say({error: 'login'}, 401) : say(r, r.error ? 400 : 200) }
     return say({error: 'not_found'}, 404);

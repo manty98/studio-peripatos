@@ -199,7 +199,7 @@
   const V=['v1','v3','v4'],see=v=>{V.forEach(x=>{$(x).hidden=x!==v;$(x).classList.toggle('in2',x===v)});d.setAttribute('aria-labelledby','a'+v[1]);if($('a'+v[1]))$('a'+v[1]).focus({preventScroll:true});};
   const T={'':['Log in, or join','Your trips stay saved on this device.'],save:['Keep this trip','Make your account once, and every trip you save stays on this device.'],more:['Your first trip was free','Make your account to build more, or to change this one. It takes ten seconds.'],get:['Your itinerary, as a PDF','Tell us who it is for. It takes ten seconds, and then it is yours to keep.']};
   const words=()=>{$('a1').textContent=T[why][0];$('as1').textContent=T[why][1]};
-  const openAuth=(w='',then=null,later=null)=>{why=w;next=then;after=later;words();$('ae1').textContent='';door.classList.remove('open','no');man.svg.style.opacity='';$('aid').value='';px=0;self.SHEETS?.();d._t=Date.now();if(!d.open)d.showModal();see('v1');walk(.0);requestAnimationFrame(()=>walk(.12,500))};
+  const openAuth=(w='',then=null,later=null)=>{why=w;next=then;after=later;words();$('ae1').textContent='';door.classList.remove('open','no');man.svg.style.opacity='';$('aid').value='';px=0;self.SHEETS?.();d._t=Date.now();if(!d.open)d.showModal();see('v1');gbtn();walk(.0);requestAnimationFrame(()=>walk(.12,500))};
   d.addEventListener('close',()=>{const f=after;after=null;if(f&&user)setTimeout(f,60)});
   if(!phone.matches)d.addEventListener('click',e=>{if(e.target===d)d.close()});
   // phone or email
@@ -208,6 +208,11 @@
   const dial=()=>DC.find(x=>x[0]===$('ads').value)[1];$('ads').onchange=()=>{$('adt').textContent='+'+dial();$('aid').focus()};$('adt').textContent='+'+dial();
   addEventListener('home',()=>{const h=__c.home.code;if(DC.some(x=>x[0]===h)){$('ads').value=h;$('adt').textContent='+'+dial()}});
   const mode=b=>{by=b;const m=b==='email',i=$('aid');$('adc').hidden=m;$('afl').classList.toggle('solo',m);i.type=m?'email':'tel';i.inputMode=m?'email':'tel';i.autocomplete=m?'email':'tel-national';i.placeholder=m?'you@example.com':'Phone number';i.setAttribute('aria-label',m?'Email':'Phone number');i.value='';$('ae1').textContent='';$('asw').textContent=m?'Use phone instead':'Use email instead'};
+  // Google's own button. It shows only when the team has switched it on at the desk
+  let gok=0;const gbtn=async()=>{if(gok)return draw();if(gok===null)return;gok=null;const id=await SEND.gid();if(!id){gok=0;return}
+    try{if(!self.google?.accounts)await new Promise((y,n)=>{const s=el('script');s.src='https://accounts.google.com/gsi/client';s.onload=y;s.onerror=n;document.head.append(s)});google.accounts.id.initialize({client_id:id,callback:async r=>{$('ae1').textContent='';const g=await SEND.google(r.credential,db.last?.now.title||'');if(!g){$('ae1').textContent='Google login did not work. Try again, or use your phone or email.';return}if(g.team){location.href=SEND.desk;return}
+      to=g.email;const back=!!db.users[to];if(!back)db.users[to]={name:g.name,how:'Email',at:Date.now(),trips:db.last?[db.last]:[]};enter(to,back)}});gok=1;draw()}catch{gok=0}};
+  const draw=()=>{if(!d.open)return;const b=$('agb');b.hidden=$('aor').hidden=false;b.replaceChildren();google.accounts.id.renderButton(b,{theme:'outline',size:'large',shape:'pill',text:'continue_with',width:Math.min(400,b.clientWidth||320)})};
   $('asw').onclick=()=>{mode(by==='email'?'phone':'email');$('aid').focus()};
   const read=()=>{const v=$('aid').value.trim();if(by==='email')return/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)?v:'';let n=v.replace(/\D/g,'');if($('ads').value==='IN'){n=n.replace(/^(91)(?=\d{10}$)/,'').replace(/^0/,'');return/^[6-9]\d{9}$/.test(n)?`+91 ${n.slice(0,5)} ${n.slice(5)}`:''}n=n.replace(/^0/,'');return n.length>=6&&n.length<=12?`+${dial()} ${n}`:''};
   $('aid').oninput=()=>{$('ae1').textContent='';walk(Math.min(.26,.12+$('aid').value.length*.014),240)};
