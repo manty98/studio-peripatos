@@ -19,6 +19,7 @@ Live address: https://manty98.github.io/studio-peripatos/
 | `site.js` | Page switching, phone screens, login screen, to-do list, sights |
 | `map.js` | The world map. Loads after the page is up |
 | `pdf.js` | The itinerary PDF. Loads after the page is up |
+| `icon.svg`, `icon-180.png`, `icon-192.png`, `favicon.ico` | The walker, for browser tabs and phone home screens |
 | `share.jpg` | The picture shown when the link is shared |
 
 To change words on a page, edit `index.html`. The famous places are at the top of the `SEE` block in `site.js`, one town per line.
