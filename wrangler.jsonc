@@ -1,0 +1,20 @@
+{
+  // Cloudflare reads this file on every push. It serves the website, and answers /trip with the AI.
+  "name": "studio-peripatos",
+  "main": "server/src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": {"enabled": true},
+  "assets": {"directory": ".", "not_found_handling": "404-page", "run_worker_first": ["/trip"]},
+  "ai": {"binding": "AI"},
+  "durable_objects": {"bindings": [{"name": "COUNTER", "class_name": "Counter"}]},
+  "migrations": [{"tag": "v1", "new_sqlite_classes": ["Counter"]}],
+  "vars": {
+    // The only websites that may use the AI. Add your own domain here later, with a comma between them.
+    "SITES": "https://manty98.github.io,https://studio-peripatos.studioperipatos.workers.dev",
+    // Plans and changes one visitor may ask for in a day. Many phones in India share one address, so keep this above 10.
+    "PER_PERSON": "12",
+    // Everybody together in a day. The free Cloudflare allowance is worth roughly 150.
+    "PER_DAY": "130"
+  }
+}

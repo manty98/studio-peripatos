@@ -1,6 +1,7 @@
 // The small server between the website and the AI. It runs on Cloudflare.
 // It keeps the AI out of reach of strangers: only our site may call it, each visitor gets a few plans a day,
 // and there is one limit for everybody, so the free allowance cannot be drained.
+import {DurableObject} from 'cloudflare:workers';
 import {RULES} from './rules.js';
 
 // tried in this order; the second is used when the first is busy or answers with something we cannot read
@@ -15,7 +16,7 @@ export default {
     const say = (o, status = 200) => new Response(JSON.stringify(o), {status, headers: head});
     const path = new URL(req.url).pathname;
     if (req.method === 'OPTIONS') return new Response(null, {status: ok ? 204 : 403, headers: {...head, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400'}});
-    if (req.method === 'GET' && path === '/') return say({name: 'Studio Peripatos AI', ok: true});
+    if (path === '/trip' && req.method === 'GET') return say({name: 'Studio Peripatos AI', ok: true});
     if (path !== '/trip' || req.method !== 'POST') return say({error: 'not_found'}, 404);
     if (!ok) return say({error: 'not_allowed'}, 403);
 
@@ -69,13 +70,21 @@ export function read(r) {
 }
 const good = o => o && (typeof o.no === 'string' && o.no || typeof o.title === 'string' && o.title && Array.isArray(o.days) && o.days.length > 2) ? o : null;
 
-// One row per visitor per day. The address is scrambled and yesterday's rows are deleted.
+// Ask the counter below whether this visitor, or everybody together, has used up today's plans.
 async function count(env, ip) {
   const day = new Date().toISOString().slice(0, 10), hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(day + '|' + ip)), who = [...new Uint8Array(hash)].slice(0, 12).map(x => x.toString(16).padStart(2, '0')).join('');
-  await env.DB.exec('CREATE TABLE IF NOT EXISTS uses (day TEXT NOT NULL, who TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, who))');
-  const add = w => env.DB.prepare('INSERT INTO uses (day, who, n) VALUES (?, ?, 1) ON CONFLICT (day, who) DO UPDATE SET n = n + 1 RETURNING n').bind(day, w).first('n');
-  const mine = await add(who);
-  if (mine === 1) await env.DB.prepare('DELETE FROM uses WHERE day < ?').bind(day).run();
-  if (mine > Number(env.PER_PERSON || 12)) return 'you';
-  return await add('everyone') > Number(env.PER_DAY || 130) ? 'everyone' : '';
+  return env.COUNTER.get(env.COUNTER.idFromName('all')).add(day, who, Number(env.PER_PERSON || 12), Number(env.PER_DAY || 130));
+}
+
+// One row per visitor per day. The address is scrambled, and older days are deleted.
+export class Counter extends DurableObject {
+  constructor(state, env) { super(state, env); this.sql = state.storage.sql; this.sql.exec('CREATE TABLE IF NOT EXISTS uses (day TEXT NOT NULL, who TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, who))') }
+  add(day, who, mine, all) {
+    const has = w => this.sql.exec('SELECT n FROM uses WHERE day = ? AND who = ?', day, w).toArray()[0]?.n || 0;
+    if (has(who) >= mine) return 'you';
+    if (has('everyone') >= all) return 'everyone';
+    if (!has('everyone')) this.sql.exec('DELETE FROM uses WHERE day < ?', day);
+    for (const w of [who, 'everyone']) this.sql.exec('INSERT INTO uses (day, who, n) VALUES (?, ?, 1) ON CONFLICT (day, who) DO UPDATE SET n = n + 1', day, w);
+    return '';
+  }
 }

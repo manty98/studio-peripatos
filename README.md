@@ -24,14 +24,12 @@ To change words on a page, edit `index.html`. The famous places are at the top o
 
 ## The AI server
 
-`server/` runs on Cloudflare and needs no key. It answers only our own website, gives each visitor a few plans a day, and stops for everyone at a daily limit.
+Cloudflare is connected to this repository and updates itself on every push to `main`. It serves the website at https://studio-peripatos.studioperipatos.workers.dev and answers `/trip` there with the AI. It needs no key, answers only our own websites, gives each visitor a few plans a day, and stops for everyone at a daily limit.
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/manty98/studio-peripatos/tree/main/server)
-
-- Limits and allowed websites: `server/wrangler.jsonc`.
+- Limits and allowed websites: `wrangler.jsonc`.
 - What the AI is told: `server/src/rules.js`.
 - Tests: `cd server && npm test`.
-- The button makes a separate copy of `server/` in your GitHub account. After that, change the copy, because that is the one Cloudflare runs.
+- `.assetsignore` lists what Cloudflare must not show as web pages.
 
 ## Good to know
 
