@@ -35,7 +35,7 @@ export default {
     const told = (Array.isArray(b.told) ? b.told : []).slice(0, 14).map(x => cut(x, 200));
     const ask = ['What the visitor said, in order:\n' + JSON.stringify(said),
       told.length ? 'What they tapped when we asked. Follow these exactly:\n' + told.join('\n') : '',
-      cut(b.facts, 1500),
+      cut(b.facts, 3000),
       b.prev ? 'The current plan, change it because of their last answer and keep the rest:\n' + JSON.stringify(b.prev).slice(0, 7000) : '',
       'Return only the JSON.'].filter(Boolean).join('\n\n');
     const plan = await write(env, [{role: 'system', content: RULES}, {role: 'user', content: ask}]);
