@@ -36,7 +36,10 @@ export class Counter extends DurableObject {
       'logins (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, what TEXT NOT NULL, email TEXT NOT NULL, name TEXT NOT NULL)',
       'visits (email TEXT PRIMARY KEY, at INTEGER NOT NULL)',
       // the trips people build while logged in: so they find them on another phone, and so the team can read them while testing
-      'plans (id TEXT PRIMARY KEY, email TEXT NOT NULL, first INTEGER NOT NULL, at INTEGER NOT NULL, title TEXT NOT NULL, place TEXT NOT NULL, line TEXT NOT NULL, asked TEXT NOT NULL, changes INTEGER NOT NULL, ai INTEGER NOT NULL, saved INTEGER NOT NULL, test INTEGER NOT NULL, text TEXT NOT NULL, body TEXT NOT NULL, no TEXT NOT NULL)'
+      'plans (id TEXT PRIMARY KEY, email TEXT NOT NULL, first INTEGER NOT NULL, at INTEGER NOT NULL, title TEXT NOT NULL, place TEXT NOT NULL, line TEXT NOT NULL, asked TEXT NOT NULL, changes INTEGER NOT NULL, ai INTEGER NOT NULL, saved INTEGER NOT NULL, test INTEGER NOT NULL, text TEXT NOT NULL, body TEXT NOT NULL, no TEXT NOT NULL)',
+      // numbers with nobody's name on them. picks: what happened to each skill. sittings: one line for each visit. gap: days since that device was last here, -1 for never
+      'picks (day TEXT NOT NULL, what TEXT NOT NULL, cat TEXT NOT NULL, skill TEXT NOT NULL, place TEXT NOT NULL, country TEXT NOT NULL, city TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what, cat, skill, place, country, city))',
+      'sittings (id TEXT PRIMARY KEY, day TEXT NOT NULL, country TEXT NOT NULL, source TEXT NOT NULL, phone INTEGER NOT NULL, gap INTEGER NOT NULL, secs INTEGER NOT NULL, skills INTEGER NOT NULL, trips INTEGER NOT NULL, changes INTEGER NOT NULL, got INTEGER NOT NULL, saved INTEGER NOT NULL, shared INTEGER NOT NULL, asked INTEGER NOT NULL)'
     ]) this.sql.exec('CREATE TABLE IF NOT EXISTS ' + t);
     // added later, so a database made before them gets them too
     for (const c of ['source', 'why', 'note']) if (!this.one("SELECT name FROM pragma_table_info('skills') WHERE name = ?", c)) this.sql.exec(`ALTER TABLE skills ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
@@ -133,6 +136,28 @@ export class Counter extends DurableObject {
     if (!this.room(who, 'trips', 100, 8000)) return false; const d = day();
     this.sql.exec('INSERT INTO trips (day, skill, place, ai, n) VALUES (?, ?, ?, ?, 1) ON CONFLICT (day, skill, place, ai) DO UPDATE SET n = n + 1', d, skill, place, ai ? 1 : 0); return true;
   }
+  async pick(who, token, p) {
+    if (await this.team(token)) return true;
+    if (!this.room(who, 'picks', 200, 12000)) return false;
+    this.sql.exec('INSERT INTO picks (day, what, cat, skill, place, country, city, n) VALUES (?, ?, ?, ?, ?, ?, ?, 1) ON CONFLICT (day, what, cat, skill, place, country, city) DO UPDATE SET n = n + 1', day(), p.what, p.cat, p.skill, p.place, p.country, p.city); return true;
+  }
+  async visit(who, token, v) {
+    if (await this.team(token)) return true;
+    if (!this.room(who, 'visits', 300, 20000)) return false;
+    this.sql.exec(`INSERT INTO sittings (id, day, country, source, phone, gap, secs, skills, trips, changes, got, saved, shared, asked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (id) DO UPDATE SET secs = max(secs, excluded.secs), skills = max(skills, excluded.skills), trips = max(trips, excluded.trips), changes = max(changes, excluded.changes), got = max(got, excluded.got), saved = max(saved, excluded.saved), shared = max(shared, excluded.shared), asked = max(asked, excluded.asked)`,
+      v.id, day(), v.country, v.source, v.phone, v.gap, v.secs, v.skills, v.trips, v.changes, v.got, v.saved, v.shared, v.asked);
+    this.sql.exec('DELETE FROM sittings WHERE day < ?', day(Date.now() - 400 * 864e5)); return true;
+  }
+  async stats(token, days) {
+    if (!await this.team(token)) return null; const from = day(Date.now() - (days - 1) * 864e5), S = 'FROM sittings WHERE day >= ?';
+    // somebody's first visit inside the window: never here before, or last here before the window began
+    const total = this.one(`SELECT COUNT(*) visits, SUM(CASE WHEN gap < 0 OR julianday(day) - gap < julianday(?) THEN 1 ELSE 0 END) people, SUM(CASE WHEN gap < 0 THEN 1 ELSE 0 END) fresh, SUM(phone) phone, SUM(skills) skills, SUM(trips) trips, SUM(got) got,
+      SUM(trips > 0) built, SUM(changes > 0) changed, SUM(got > 0 OR saved > 0 OR shared > 0) kept, SUM(got > 0) downloaded, SUM(asked > 0) asked ${S}`, from, from), mid = q => total.visits ? this.one(`SELECT secs ${S} ORDER BY secs LIMIT 1 OFFSET ?`, from, Math.floor(total.visits * q))?.secs || 0 : 0;
+    const by = c => this.all(`SELECT ${c} k, COUNT(*) visits, SUM(trips > 0) built, SUM(got > 0) got, SUM(asked > 0) asked ${S} GROUP BY ${c} ORDER BY visits DESC LIMIT 60`, from);
+    const w = x => `SUM(CASE WHEN what = '${x}' THEN n ELSE 0 END) ${x}`, of = (c, n) => this.all(`SELECT ${c} k, MAX(cat) cat, ${['seen', 'built', 'got', 'saved', 'asked'].map(w).join(', ')} FROM picks WHERE day >= ? AND ${c} <> '' GROUP BY ${c} ORDER BY built DESC, seen DESC LIMIT ${n}`, from);
+    return {days, total: {...total, middle: mid(.5), long: mid(.9)}, daily: this.all(`SELECT day k, COUNT(*) visits, SUM(trips) trips ${S} GROUP BY day ORDER BY day`, from), countries: by('country'), sources: by('source'), cats: of('cat', 20), skills: of('skill', 100), places: of('place', 40), cities: of('city', 40)};
+  }
   live() { return this.all("SELECT name, family, home, abroad, words FROM skills WHERE status = 'live' ORDER BY rowid").map(s => ({n: s.name, f: s.family, d: s.home || '', o: s.abroad || '', a: JSON.parse(s.words || '[]')})) }
 
   // ---- the team login ----
@@ -173,7 +198,8 @@ export class Counter extends DurableObject {
     const seen = Object.fromEntries(this.all('SELECT email, at FROM visits').map(v => [v.email, v.at])), last = Object.fromEntries(this.all("SELECT email, MAX(at) at FROM logins WHERE what = 'in' GROUP BY email").map(v => [v.email, v.at]));
     const testers = await Promise.all([...new Set([...this.testers(), ...this.emails()])].map(async e => ({email: e, last: last[e] || 0, seen: seen[e] || 0, ai: this.has(d, 't ' + (await sha(d + e)).slice(0, 24))})));
     return {
-      plans: this.all("SELECT p.id, p.email, p.first, p.at, p.title, p.place, p.line, p.asked, p.changes, p.ai, p.saved, p.test, p.no, (SELECT name FROM logins l WHERE l.email = p.email AND l.name <> '' ORDER BY l.id DESC LIMIT 1) name FROM plans p ORDER BY p.at DESC LIMIT 300"),
+      // no name or email here on purpose: a trip gets a name only when its owner writes to us with it
+      plans: this.all("SELECT id, at, title, place, line, asked, changes, ai, saved, test, no FROM plans ORDER BY at DESC LIMIT 300"),
       logins: this.all('SELECT at, what, email, name FROM logins ORDER BY id DESC LIMIT 500'), testers,
       people: this.all('SELECT id, at, kind, name, contact, country, title, body, grade, score, status, note, test, checked, no, trip FROM people ORDER BY id DESC LIMIT 500'),
       skills: this.all('SELECT * FROM skills ORDER BY asked * 3 + seen DESC, last DESC, name LIMIT 2000').map(s => ({...s, words: JSON.parse(s.words || '[]')})),
