@@ -17,7 +17,7 @@ const cookie = req => (req.headers.get('Cookie') || '').match(/(?:^|; )__Host-de
 const limits = env => ({person: Number(env.PER_PERSON || 12), total: Number(env.PER_DAY || 130)});
 // a visitor's address is scrambled with the date, so it cannot be followed from day to day
 const who = async req => (await sha(day() + '|' + (req.headers.get('CF-Connecting-IP') || 'unknown'))).slice(0, 24);
-const KINDS = ['joined', 'trip', 'call', 'plan', 'course', 'letter', 'stuck'];
+const KINDS = ['joined', 'trip', 'call', 'plan', 'course', 'letter', 'stuck', 'tester'];
 
 export default {
   async fetch(req, env) {
@@ -29,7 +29,7 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, {status: ok ? 204 : 403, headers: {...head, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400'}});
     if (path === '/trip' && req.method === 'GET') return say({name: 'Studio Peripatos AI', ok: true});
     if (path === '/api/skills' && req.method === 'GET') return say(await desk.live(), 200, {'Cache-Control': 'public, max-age=300'});
-    if (path === '/api/google' && req.method === 'GET') return say({id: await desk.client()}, 200, {'Cache-Control': 'public, max-age=120'});
+    if (path === '/api/google' && req.method === 'GET') return say(await desk.gate(), 200, {'Cache-Control': 'public, max-age=30'});
     if (req.method !== 'POST' || !['/trip', '/api/google', '/api/person', '/api/skill', '/api/count', '/api/forget', '/api/door'].includes(path)) return say({error: 'not_found'}, 404);
     if (!ok) return say({error: 'not_allowed'}, 403);
 
@@ -46,8 +46,9 @@ export default {
       if (path === '/api/google') {
         const g = await google(b.credential, await desk.client()); if (!g) return say({error: 'google'}, 403);
         if (g.sure && await desk.isteam(g.email)) return say({team: true});
+        if ((await desk.gate()).closed && !(g.sure && await desk.allowed(g.email))) return say({error: 'closed', name: g.name, email: g.email}, 403);
         await desk.person(me, token, {kind: 'joined', name: g.name, contact: g.email, country: line(b.country, 60), title: line(b.title, 160), body: '', grade: '', score: 0, device: line(b.device, 80), checked: true});
-        return say({name: g.name, email: g.email});
+        return say({name: g.name, email: g.email, key: g.sure ? await desk.pass(g.email) : ''});
       }
       if (path === '/api/door') return say({team: await desk.door(me, line(b.email, 120))});
       if (path === '/api/forget') return await desk.forget(me, line(b.device, 80)) ? say({ok: true}) : say({error: 'limit'}, 429);
@@ -59,8 +60,8 @@ export default {
     if (!said.length) return say({error: 'bad_request'}, 400);
     // count first, so a failed count can never mean unlimited use
     try {
-      const limit = await desk.use(me, token, limits(env));
-      if (limit) return say({error: limit === 'off' ? 'off' : 'limit', who: limit}, 429);
+      const limit = await desk.use(me, token, limits(env), cut(b.key, 80));
+      if (limit) return say({error: limit === 'off' || limit === 'closed' ? limit : 'limit', who: limit}, limit === 'closed' ? 403 : 429);
     } catch (e) { console.error('count', e?.message); return say({error: 'down'}, 503) }
 
     const told = (Array.isArray(b.told) ? b.told : []).slice(0, 14).map(x => cut(x, 200));

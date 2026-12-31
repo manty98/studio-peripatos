@@ -29,7 +29,9 @@ export class Counter extends DurableObject {
       "skills (key TEXT PRIMARY KEY, name TEXT NOT NULL, place TEXT, asked INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, first INTEGER, last INTEGER, status TEXT NOT NULL DEFAULT 'new', family TEXT, home TEXT, abroad TEXT, words TEXT)",
       'trips (day TEXT NOT NULL, skill TEXT NOT NULL, place TEXT NOT NULL, ai INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, skill, place, ai))',
       'settings (key TEXT PRIMARY KEY, val TEXT NOT NULL)',
-      'sessions (id TEXT PRIMARY KEY, until INTEGER NOT NULL)'
+      'sessions (id TEXT PRIMARY KEY, until INTEGER NOT NULL)',
+      // testers have their own passes, so a tester's pass can never open the desk
+      'passes (id TEXT PRIMARY KEY, email TEXT NOT NULL, until INTEGER NOT NULL)'
     ]) this.sql.exec('CREATE TABLE IF NOT EXISTS ' + t);
     // added later, so a database made before them gets them too
     for (const c of ['source', 'why', 'note']) if (!this.one("SELECT name FROM pragma_table_info('skills') WHERE name = ?", c)) this.sql.exec(`ALTER TABLE skills ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
@@ -49,11 +51,21 @@ export class Counter extends DurableObject {
   }
   limits(d) { return {ai: this.get('ai', 'on') === 'on', person: Number(this.get('person', d.person)), total: Number(this.get('total', d.total))} }
   // may this visitor have an AI plan? The team, once logged in, always may
-  async use(who, token, defaults) {
+  // Testers only: the AI and the login are for the people on the list. On until the team switches it off
+  closed() { return this.get('closed', 'on') === 'on' }
+  testers() { return this.get('testers').split(',').filter(Boolean) }
+  allowed(email) { return this.testers().includes(email) || this.emails().includes(email) }
+  gate() { return {id: this.client(), closed: this.closed()} }
+  async pass(email) { const t = random(), now = Date.now(); this.sql.exec('DELETE FROM passes WHERE until < ?', now); this.sql.exec('INSERT INTO passes (id, email, until) VALUES (?, ?, ?)', await sha(t), email, now + MONTH); return t }
+  // taking someone off the list stops their pass at once
+  async tester(key) { if (!/^[0-9a-f]{64}$/.test(key)) return ''; const r = this.one('SELECT email, until FROM passes WHERE id = ?', await sha(key)); return r && r.until > Date.now() && this.allowed(r.email) ? r.email : '' }
+  async use(who, token, defaults, key = '') {
     const d = day();
     if (await this.team(token)) { this.tick(d, 'team'); return '' }
-    const l = this.limits(defaults);
+    const l = this.limits(defaults), tester = await this.tester(key);
     if (!l.ai) return 'off';
+    if (this.closed() && !tester) return 'closed';
+    if (tester) who = 't ' + (await sha(d + tester)).slice(0, 24); // counted by person, not by address
     if (this.has(d, who) >= l.person) return 'you';
     if (this.has(d, 'everyone') >= l.total) return 'everyone';
     this.tick(d, who); this.tick(d, 'everyone'); return '';
@@ -122,7 +134,7 @@ export class Counter extends DurableObject {
       skills: this.all('SELECT * FROM skills ORDER BY asked * 3 + seen DESC, last DESC, name LIMIT 2000').map(s => ({...s, words: JSON.parse(s.words || '[]')})),
       trips: this.all('SELECT skill, place, SUM(n) n, SUM(CASE WHEN ai = 1 THEN n ELSE 0 END) ai FROM trips WHERE day >= ? GROUP BY skill, place ORDER BY n DESC LIMIT 100', from),
       days: this.all('SELECT day, SUM(n) n, SUM(CASE WHEN ai = 1 THEN n ELSE 0 END) ai FROM trips WHERE day >= ? GROUP BY day ORDER BY day', from),
-      today: {everyone: this.has(d, 'everyone'), team: this.has(d, 'team')}, settings: {...this.limits(defaults), emails: this.emails(), google: this.client()}, families: FAMILIES
+      today: {everyone: this.has(d, 'everyone'), team: this.has(d, 'team')}, settings: {...this.limits(defaults), emails: this.emails(), google: this.client(), closed: this.closed(), testers: this.testers()}, families: FAMILIES
     };
   }
   async change(token, b) {
@@ -150,9 +162,10 @@ export class Counter extends DurableObject {
       else return {error: 'bad'};
     } else if (b.do === 'settings') {
       const n = (v, a, z) => Math.min(z, Math.max(a, Math.round(Number(v)) || a));
+      if (b.testers !== undefined) { const l = [...new Set(s(b.testers, 8000).toLowerCase().split(/[\s,;]+/).filter(Boolean))]; if (l.length > 100 || l.some(x => !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x))) return {error: 'email'}; this.put('testers', l.join(',')); this.put('closed', b.closed ? 'on' : 'off') }
       if (b.google !== undefined) { const g = s(b.google, 200); if (g && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(g)) return {error: 'google'}; this.put('google', g) }
       if (b.emails !== undefined) { const l = [...new Set(s(b.emails, 1000).toLowerCase().split(/[\s,;]+/).filter(Boolean))]; if (l.length > 20 || l.some(x => !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x))) return {error: 'email'}; this.put('emails', l.join(',')) }
-      this.put('ai', b.ai ? 'on' : 'off'); this.put('person', n(b.person, 1, 200)); this.put('total', n(b.total, 1, 5000));
+      if (b.person !== undefined) { this.put('ai', b.ai ? 'on' : 'off'); this.put('person', n(b.person, 1, 200)); this.put('total', n(b.total, 1, 5000)) }
     } else return {error: 'bad'};
     return {ok: true};
   }

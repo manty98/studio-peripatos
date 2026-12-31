@@ -20,6 +20,7 @@ Live address: https://manty98.github.io/studio-peripatos/
 | `map.js` | The world map. Loads after the page is up |
 | `pdf.js` | The itinerary PDF. Loads after the page is up |
 | `icon.svg`, `icon-180.png`, `icon-192.png`, `favicon.ico` | The walker, for browser tabs and phone home screens |
+| `privacy.html` | What we keep about people. Change it whenever that changes |
 | `share.jpg` | The picture shown when the link is shared |
 
 To change words on a page, edit `index.html`. The famous places are at the top of the `SEE` block in `site.js`, one town per line.
@@ -36,6 +37,10 @@ Cloudflare is connected to this repository and updates itself on every push to `
 ## Google login
 
 Make a client ID in Google Cloud (Clients, Create client, Web application) with these JavaScript origins: `https://manty98.github.io` and `https://studio-peripatos.studioperipatos.workers.dev`. Paste it at the desk under Settings. The check is in `server/src/google.js`. There is no secret key to store.
+
+## Testers only
+
+The site starts closed: only the Google emails listed at the desk (Settings, Who can use it) and the team can log in and use the AI. The server checks this in `server/src/desk.js`. Untick the box at the desk to open it to everyone.
 
 ## The desk
 
