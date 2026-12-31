@@ -4,8 +4,10 @@
   const h=document.documentElement,$=i=>document.getElementById(i),box=$('gate'),ls=(k,v)=>{try{return v===undefined?localStorage.getItem(k):v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{return null}},shut=()=>h.classList.contains('shut');
   const open=v=>{ls('peripatos.in',v);if(!shut())return;if(ls('peripatos.in')===v)location.reload();else{h.classList.remove('shut');dispatchEvent(new Event('resize'))}};
   if(!SEND.on)return open('open');
-  const g=await SEND.gate();
-  if(!g.door)return g.closed===undefined&&!shut()?0:open('open'); // open to look at, or no answer from the server
+  let g=await SEND.gate();
+  // no answer from the server: whoever is outside stays outside, and we keep trying
+  if(g.closed===undefined){if(!shut())return;const w=$('gwait');for(let n=0;g.closed===undefined;n++){w.textContent=n?'We cannot reach our server right now. Leave this open and it will try again by itself.':'One moment.';await new Promise(r=>setTimeout(r,n?8000:1500));g=await SEND.gate()}}
+  if(!g.door)return open('open'); // the team has opened the site
   if(self.TESTING&&await fetch('/api/admin/me').then(r=>r.json()).then(m=>m.team,()=>false))return open('pass');
   const ok=await SEND.enter();if(ok)return open('pass');
   if(!shut()){if(ok===null)return;ls('peripatos.in',null);SEND.key('');location.reload();return}

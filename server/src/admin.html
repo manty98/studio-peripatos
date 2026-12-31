@@ -92,7 +92,7 @@ $('out').onclick=async()=>{try{localStorage.removeItem('peripatos.test');localSt
 sure($('outall'),'Tap again to log out everywhere',async()=>{await api('logout',{everywhere:true});door(true)});
 $('test').onclick=()=>{try{localStorage.setItem('peripatos.test','1')}catch{}try{localStorage.setItem('peripatos.in','pass')}catch{}location.href='/#plan'};
 
-const load=async()=>{for(const k in STT)delete STT[k];const r=await api('all');if(r.error){if(r.error!=='login')say(ERR[r.error]||ERR.bad);return}D=r;$('door').hidden=true;$('desk').hidden=false;draw()};
+const load=async()=>{for(const k in STT)delete STT[k];const r=await api('all');if(r.error){if(r.error!=='login'){if(D)say(ERR[r.error]||ERR.bad);else{door(true);$('de').textContent=ERR[r.error]||ERR.bad}}return}D=r;$('door').hidden=true;$('desk').hidden=false;draw()};
 const change=async(b,ok)=>{const r=await api('change',b);if(r.error){say(r.error==='google'?'That does not look like a client ID. It ends in .apps.googleusercontent.com':ERR[r.error]||ERR.bad);return false}say(ok);await load();return true};
 
 const TABS=[['people','People'],['numbers','Trips'],['stats','Numbers'],['skills','Skills'],['logins','Logins'],['settings','Settings']];
