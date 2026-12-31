@@ -46,8 +46,9 @@ export default {
       if (path === '/api/enter') return say({ok: await desk.enter(cut(b.key, 80))});
       if (path === '/api/google') {
         const g = await google(b.credential, await desk.client()); if (!g) return say({error: 'google'}, 403);
-        if (g.sure && await desk.isteam(g.email)) return say({team: true, key: await desk.pass(g.email)});
-        if ((await desk.gate()).closed && !(g.sure && await desk.allowed(g.email))) return say({error: 'closed', name: g.name, email: g.email}, 403);
+        if (g.sure && await desk.isteam(g.email)) { await desk.log('in', g.email, g.name); return say({team: true, key: await desk.pass(g.email)}) }
+        if ((await desk.gate()).closed && !(g.sure && await desk.allowed(g.email))) { await desk.away(me, g.email, g.name); return say({error: 'closed', name: g.name, email: g.email}, 403) }
+        await desk.log('in', g.email, g.name);
         await desk.person(me, token, {kind: 'joined', name: g.name, contact: g.email, country: line(b.country, 60), title: line(b.title, 160), body: '', grade: '', score: 0, device: line(b.device, 80), checked: true});
         return say({name: g.name, email: g.email, key: g.sure ? await desk.pass(g.email) : ''});
       }
@@ -95,7 +96,7 @@ async function admin(req, env, desk, what, url, say) {
       const me = await who(req), pass = cut(b.pass, 200), r = what === 'setup' ? await desk.setup(me, cut(b.code, 80), pass) : await desk.login(me, pass);
       return r.token ? say({ok: true}, 200, set(r.token, 2592000)) : say(r, r.error === 'wait' ? 429 : 403);
     }
-    if (what === 'google') { const g = await google(b.credential, await desk.client()), r = !g ? {error: 'google'} : g.sure ? await desk.known(g.email) : {error: 'notteam'}; return r.token ? say({ok: true}, 200, set(r.token, 2592000)) : say(r, 403) }
+    if (what === 'google') { const g = await google(b.credential, await desk.client()), r = !g ? {error: 'google'} : g.sure ? await desk.known(g.email, g.name) : {error: 'notteam'}; return r.token ? say({ok: true}, 200, set(r.token, 2592000)) : say(r, 403) }
     if (what === 'logout') { if (await desk.team(token)) await desk.logout(token, b.everywhere === true); return say({ok: true}, 200, set('', 0)) }
     if (what === 'change') { const r = await desk.change(token, b); return !r ? say({error: 'login'}, 401) : say(r, r.error ? 400 : 200) }
     return say({error: 'not_found'}, 404);
