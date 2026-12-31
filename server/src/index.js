@@ -39,7 +39,7 @@ export default {
     const me = await who(req), token = cookie(req), line = (v, n) => cut(v, n).replace(/\s+/g, ' ').trim();
     try {
       if (path === '/api/person') {
-        const p = {kind: b.kind, name: line(b.name, 60), contact: line(b.contact, 120), country: line(b.country, 60), title: line(b.title, 160), body: cut(b.body, 4000).trim(), grade: /^[ABC]$/.test(b.grade) ? b.grade : '', score: Math.min(100, Math.max(0, Math.round(Number(b.score)) || 0)), device: line(b.device, 80)};
+        const p = {kind: b.kind, name: line(b.name, 60), contact: line(b.contact, 120), country: line(b.country, 60), title: line(b.title, 160), body: cut(b.body, 4000).trim(), grade: /^[ABC]$/.test(b.grade) ? b.grade : '', score: Math.min(100, Math.max(0, Math.round(Number(b.score)) || 0)), device: line(b.device, 80), no: line(b.no, 30), trip: cut(b.trip, 8000).trim()};
         if (!KINDS.includes(p.kind) || !/@|\d{5}/.test(p.contact.replace(/[ ()-]/g, ''))) return say({error: 'bad_request'}, 400);
         return await desk.person(me, token, p) ? say({ok: true}) : say({error: 'limit'}, 429);
       }
@@ -56,7 +56,7 @@ export default {
       if (path === '/api/plan') {
         const t = b.trip, n = t?.now, id = line(b.id, 60); if (!/^[\w-]{8,60}$/.test(id) || !n || !Array.isArray(n.days) || !Array.isArray(t.said)) return say({error: 'bad_request'}, 400);
         const body = JSON.stringify({now: n, state: t.state, said: t.said, told: t.told}); if (body.length > 24000) return say({error: 'too_long'}, 413);
-        const r = await desk.plan(me, token, cut(b.key, 80), {id, title: line(n.title, 90), place: line(n.place, 80), line: line(n.line, 100), asked: line(t.said[0], 300), changes: Math.min(99, t.said.length - 1), ai: n.ai ? 1 : 0, saved: b.saved === true ? 1 : 0, text: cut(b.text, 6000), body});
+        const r = await desk.plan(me, token, cut(b.key, 80), {id, title: line(n.title, 90), place: line(n.place, 80), line: line(n.line, 100), asked: line(t.said[0], 300), changes: Math.min(99, t.said.length - 1), ai: n.ai ? 1 : 0, saved: b.saved === true ? 1 : 0, text: cut(b.text, 6000), body, no: line(b.no, 30)});
         return r ? say({error: r}, r === 'limit' ? 429 : 403) : say({ok: true});
       }
       if (path === '/api/mine') { const r = await desk.mine(cut(b.key, 80)); return r ? say({trips: r}) : say({error: 'login'}, 403) }

@@ -36,11 +36,12 @@ export class Counter extends DurableObject {
       'logins (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, what TEXT NOT NULL, email TEXT NOT NULL, name TEXT NOT NULL)',
       'visits (email TEXT PRIMARY KEY, at INTEGER NOT NULL)',
       // the trips people build while logged in: so they find them on another phone, and so the team can read them while testing
-      'plans (id TEXT PRIMARY KEY, email TEXT NOT NULL, first INTEGER NOT NULL, at INTEGER NOT NULL, title TEXT NOT NULL, place TEXT NOT NULL, line TEXT NOT NULL, asked TEXT NOT NULL, changes INTEGER NOT NULL, ai INTEGER NOT NULL, saved INTEGER NOT NULL, test INTEGER NOT NULL, text TEXT NOT NULL, body TEXT NOT NULL)'
+      'plans (id TEXT PRIMARY KEY, email TEXT NOT NULL, first INTEGER NOT NULL, at INTEGER NOT NULL, title TEXT NOT NULL, place TEXT NOT NULL, line TEXT NOT NULL, asked TEXT NOT NULL, changes INTEGER NOT NULL, ai INTEGER NOT NULL, saved INTEGER NOT NULL, test INTEGER NOT NULL, text TEXT NOT NULL, body TEXT NOT NULL, no TEXT NOT NULL)'
     ]) this.sql.exec('CREATE TABLE IF NOT EXISTS ' + t);
     // added later, so a database made before them gets them too
     for (const c of ['source', 'why', 'note']) if (!this.one("SELECT name FROM pragma_table_info('skills') WHERE name = ?", c)) this.sql.exec(`ALTER TABLE skills ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
     if (!this.one("SELECT name FROM pragma_table_info('people') WHERE name = 'checked'")) this.sql.exec('ALTER TABLE people ADD COLUMN checked INTEGER NOT NULL DEFAULT 0');
+    for (const c of ['no', 'trip']) if (!this.one("SELECT name FROM pragma_table_info('people') WHERE name = ?", c)) this.sql.exec(`ALTER TABLE people ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
     if (this.get('door') !== '1') { this.put('closed', 'all'); this.put('door', '1') } // 1 January 2027: the whole site went behind the door
     if (this.get('found') !== '1') { const t = Date.now(); for (const [n, p, f, w] of FOUND) { const india = /, India$/.test(p); this.sql.exec("INSERT OR IGNORE INTO skills (key, name, place, first, last, family, home, abroad, source, why) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'found', ?)", tidy(n), n, p, t, t, f, india ? p : '', india ? '' : p, w) } this.put('found', '1') }
   }
@@ -96,7 +97,7 @@ export class Counter extends DurableObject {
     if (p.kind === 'tester' && this.one("SELECT id FROM people WHERE kind = 'tester' AND contact = ? AND status = 'new'", p.contact)) return true;
     const test = await this.team(token) ? 1 : 0, device = p.device ? await sha(p.device) : '';
     if (p.kind === 'joined' && device && this.one("SELECT id FROM people WHERE device = ? AND contact = ? AND kind = 'joined'", device, p.contact)) return true;
-    this.sql.exec('INSERT INTO people (at, kind, name, contact, country, title, body, grade, score, device, test, checked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', Date.now(), p.kind, p.name, p.contact, p.country, p.title, p.body, p.grade, p.score, device, test, p.checked ? 1 : 0);
+    this.sql.exec('INSERT INTO people (at, kind, name, contact, country, title, body, grade, score, device, test, checked, no, trip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', Date.now(), p.kind, p.name, p.contact, p.country, p.title, p.body, p.grade, p.score, device, test, p.checked ? 1 : 0, p.no || '', p.trip || '');
     return true;
   }
   async forget(who, device, key = '') {
@@ -112,9 +113,9 @@ export class Counter extends DurableObject {
     const e = await this.owner(key), test = !e && await this.team(token); if (!e && !test) return 'login';
     if (!this.room(who, 'plans', 300, 4000)) return 'limit';
     const email = e || '', was = this.one('SELECT email, saved FROM plans WHERE id = ?', p.id), t = Date.now(); if (was && was.email !== email) return 'login';
-    this.sql.exec(`INSERT INTO plans (id, email, first, at, title, place, line, asked, changes, ai, saved, test, text, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (id) DO UPDATE SET at = excluded.at, title = excluded.title, place = excluded.place, line = excluded.line, changes = excluded.changes, ai = excluded.ai, saved = max(saved, excluded.saved), text = excluded.text, body = excluded.body`,
-      p.id, email, t, t, p.title, p.place, p.line, p.asked, p.changes, p.ai, p.saved, test ? 1 : 0, p.text, p.body);
+    this.sql.exec(`INSERT INTO plans (id, email, first, at, title, place, line, asked, changes, ai, saved, test, text, body, no) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (id) DO UPDATE SET at = excluded.at, title = excluded.title, place = excluded.place, line = excluded.line, changes = excluded.changes, ai = excluded.ai, saved = max(saved, excluded.saved), text = excluded.text, body = excluded.body, no = excluded.no`,
+      p.id, email, t, t, p.title, p.place, p.line, p.asked, p.changes, p.ai, p.saved, test ? 1 : 0, p.text, p.body, p.no);
     this.sql.exec('DELETE FROM plans WHERE email = ? AND id NOT IN (SELECT id FROM plans WHERE email = ? ORDER BY saved DESC, at DESC LIMIT 100)', email, email);
     return '';
   }
@@ -172,9 +173,9 @@ export class Counter extends DurableObject {
     const seen = Object.fromEntries(this.all('SELECT email, at FROM visits').map(v => [v.email, v.at])), last = Object.fromEntries(this.all("SELECT email, MAX(at) at FROM logins WHERE what = 'in' GROUP BY email").map(v => [v.email, v.at]));
     const testers = await Promise.all([...new Set([...this.testers(), ...this.emails()])].map(async e => ({email: e, last: last[e] || 0, seen: seen[e] || 0, ai: this.has(d, 't ' + (await sha(d + e)).slice(0, 24))})));
     return {
-      plans: this.all("SELECT p.id, p.email, p.first, p.at, p.title, p.place, p.line, p.asked, p.changes, p.ai, p.saved, p.test, (SELECT name FROM logins l WHERE l.email = p.email AND l.name <> '' ORDER BY l.id DESC LIMIT 1) name FROM plans p ORDER BY p.at DESC LIMIT 300"),
+      plans: this.all("SELECT p.id, p.email, p.first, p.at, p.title, p.place, p.line, p.asked, p.changes, p.ai, p.saved, p.test, p.no, (SELECT name FROM logins l WHERE l.email = p.email AND l.name <> '' ORDER BY l.id DESC LIMIT 1) name FROM plans p ORDER BY p.at DESC LIMIT 300"),
       logins: this.all('SELECT at, what, email, name FROM logins ORDER BY id DESC LIMIT 500'), testers,
-      people: this.all('SELECT id, at, kind, name, contact, country, title, body, grade, score, status, note, test, checked FROM people ORDER BY id DESC LIMIT 500'),
+      people: this.all('SELECT id, at, kind, name, contact, country, title, body, grade, score, status, note, test, checked, no, trip FROM people ORDER BY id DESC LIMIT 500'),
       skills: this.all('SELECT * FROM skills ORDER BY asked * 3 + seen DESC, last DESC, name LIMIT 2000').map(s => ({...s, words: JSON.parse(s.words || '[]')})),
       trips: this.all('SELECT skill, place, SUM(n) n, SUM(CASE WHEN ai = 1 THEN n ELSE 0 END) ai FROM trips WHERE day >= ? GROUP BY skill, place ORDER BY n DESC LIMIT 100', from),
       days: this.all('SELECT day, SUM(n) n, SUM(CASE WHEN ai = 1 THEN n ELSE 0 END) ai FROM trips WHERE day >= ? GROUP BY day ORDER BY day', from),
