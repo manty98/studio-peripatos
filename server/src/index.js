@@ -30,11 +30,11 @@ export default {
     if (path === '/trip' && req.method === 'GET') return say({name: 'Studio Peripatos AI', ok: true});
     if (path === '/api/skills' && req.method === 'GET') return say(await desk.live(), 200, {'Cache-Control': 'public, max-age=300'});
     if (path === '/api/google' && req.method === 'GET') return say(await desk.gate(), 200, {'Cache-Control': 'public, max-age=30'});
-    if (req.method !== 'POST' || !['/trip', '/api/enter', '/api/google', '/api/person', '/api/skill', '/api/count', '/api/forget', '/api/door'].includes(path)) return say({error: 'not_found'}, 404);
+    if (req.method !== 'POST' || !['/trip', '/api/enter', '/api/google', '/api/person', '/api/skill', '/api/count', '/api/forget', '/api/door', '/api/plan', '/api/mine', '/api/unplan'].includes(path)) return say({error: 'not_found'}, 404);
     if (!ok) return say({error: 'not_allowed'}, 403);
 
     const raw = await req.text();
-    if (raw.length > 16000) return say({error: 'too_long'}, 413);
+    if (raw.length > (path === '/api/plan' ? 40000 : 16000)) return say({error: 'too_long'}, 413);
     let b; try { b = JSON.parse(raw) } catch { b = null } if (!b || typeof b !== 'object') return say({error: 'bad_request'}, 400);
     const me = await who(req), token = cookie(req), line = (v, n) => cut(v, n).replace(/\s+/g, ' ').trim();
     try {
@@ -53,7 +53,15 @@ export default {
         return say({name: g.name, email: g.email, key: g.sure ? await desk.pass(g.email) : ''});
       }
       if (path === '/api/door') return say({team: await desk.door(me, line(b.email, 120))});
-      if (path === '/api/forget') return await desk.forget(me, line(b.device, 80)) ? say({ok: true}) : say({error: 'limit'}, 429);
+      if (path === '/api/plan') {
+        const t = b.trip, n = t?.now, id = line(b.id, 60); if (!/^[\w-]{8,60}$/.test(id) || !n || !Array.isArray(n.days) || !Array.isArray(t.said)) return say({error: 'bad_request'}, 400);
+        const body = JSON.stringify({now: n, state: t.state, said: t.said, told: t.told}); if (body.length > 24000) return say({error: 'too_long'}, 413);
+        const r = await desk.plan(me, token, cut(b.key, 80), {id, title: line(n.title, 90), place: line(n.place, 80), line: line(n.line, 100), asked: line(t.said[0], 300), changes: Math.min(99, t.said.length - 1), ai: n.ai ? 1 : 0, saved: b.saved === true ? 1 : 0, text: cut(b.text, 6000), body});
+        return r ? say({error: r}, r === 'limit' ? 429 : 403) : say({ok: true});
+      }
+      if (path === '/api/mine') { const r = await desk.mine(cut(b.key, 80)); return r ? say({trips: r}) : say({error: 'login'}, 403) }
+      if (path === '/api/unplan') return say({ok: await desk.unplan(cut(b.key, 80), line(b.id, 60))});
+      if (path === '/api/forget') return await desk.forget(me, line(b.device, 80), cut(b.key, 80)) ? say({ok: true}) : say({error: 'limit'}, 429);
       if (path === '/api/skill') { const n = line(b.name, 60); if (n.length < 3 || /@|\d{4}|https?:/.test(n)) return say({error: 'bad_request'}, 400); return await desk.skill(me, n, line(b.place, 60), b.asked === true) ? say({ok: true}) : say({error: 'limit'}, 429) }
       if (path === '/api/count') { const n = line(b.skill, 60); if (!n) return say({error: 'bad_request'}, 400); await desk.trip(me, token, n, line(b.place, 60), b.ai === true); return say({ok: true}) }
     } catch (e) { console.error(path, e?.message); return say({error: 'down'}, 503) }
@@ -88,6 +96,7 @@ async function admin(req, env, desk, what, url, say) {
   try {
     if (req.method === 'GET' && what === 'me') return say({team: await desk.team(token), ready: await desk.ready(), google: await desk.client()});
     if (req.method === 'GET' && what === 'all') { const r = await desk.see(token, limits(env)); return r ? say(r) : say({error: 'login'}, 401) }
+    if (req.method === 'GET' && what === 'plan') { const r = await desk.read(token, cut(url.searchParams.get('id'), 60)); return r ? say(r) : say({error: 'login'}, 401) }
     if (req.method !== 'POST') return say({error: 'not_found'}, 404);
     if (req.headers.get('Origin') !== url.origin) return say({error: 'not_allowed'}, 403);
     const raw = await req.text(); if (raw.length > 16000) return say({error: 'too_long'}, 413);

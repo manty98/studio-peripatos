@@ -34,7 +34,9 @@ export class Counter extends DurableObject {
       'passes (id TEXT PRIMARY KEY, email TEXT NOT NULL, until INTEGER NOT NULL)',
       // who logged in and when. in: the website, desk: the admin page, away: not on the list, wrong: a wrong admin password
       'logins (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, what TEXT NOT NULL, email TEXT NOT NULL, name TEXT NOT NULL)',
-      'visits (email TEXT PRIMARY KEY, at INTEGER NOT NULL)'
+      'visits (email TEXT PRIMARY KEY, at INTEGER NOT NULL)',
+      // the trips people build while logged in: so they find them on another phone, and so the team can read them while testing
+      'plans (id TEXT PRIMARY KEY, email TEXT NOT NULL, first INTEGER NOT NULL, at INTEGER NOT NULL, title TEXT NOT NULL, place TEXT NOT NULL, line TEXT NOT NULL, asked TEXT NOT NULL, changes INTEGER NOT NULL, ai INTEGER NOT NULL, saved INTEGER NOT NULL, test INTEGER NOT NULL, text TEXT NOT NULL, body TEXT NOT NULL)'
     ]) this.sql.exec('CREATE TABLE IF NOT EXISTS ' + t);
     // added later, so a database made before them gets them too
     for (const c of ['source', 'why', 'note']) if (!this.one("SELECT name FROM pragma_table_info('skills') WHERE name = ?", c)) this.sql.exec(`ALTER TABLE skills ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
@@ -97,7 +99,28 @@ export class Counter extends DurableObject {
     this.sql.exec('INSERT INTO people (at, kind, name, contact, country, title, body, grade, score, device, test, checked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', Date.now(), p.kind, p.name, p.contact, p.country, p.title, p.body, p.grade, p.score, device, test, p.checked ? 1 : 0);
     return true;
   }
-  async forget(who, device) { if (!device || !this.room(who, 'forget', 20, 3000)) return false; this.sql.exec('DELETE FROM people WHERE device = ?', await sha(device)); return true }
+  async forget(who, device, key = '') {
+    const e = await this.owner(key); if (!device && !e || !this.room(who, 'forget', 20, 3000)) return false;
+    if (device) this.sql.exec('DELETE FROM people WHERE device = ?', await sha(device));
+    if (e) for (const t of ['plans', 'logins', 'visits', 'passes']) this.sql.exec(`DELETE FROM ${t} WHERE email = ?`, e);
+    return true;
+  }
+
+  // ---- trips people build while logged in ----
+  async owner(key) { if (!/^[0-9a-f]{64}$/.test(key)) return ''; const r = this.one('SELECT email, until FROM passes WHERE id = ?', await sha(key)); return r && r.until > Date.now() && (!this.closed() || this.allowed(r.email)) ? r.email : '' }
+  async plan(who, token, key, p) {
+    const e = await this.owner(key), test = !e && await this.team(token); if (!e && !test) return 'login';
+    if (!this.room(who, 'plans', 300, 4000)) return 'limit';
+    const email = e || '', was = this.one('SELECT email, saved FROM plans WHERE id = ?', p.id), t = Date.now(); if (was && was.email !== email) return 'login';
+    this.sql.exec(`INSERT INTO plans (id, email, first, at, title, place, line, asked, changes, ai, saved, test, text, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (id) DO UPDATE SET at = excluded.at, title = excluded.title, place = excluded.place, line = excluded.line, changes = excluded.changes, ai = excluded.ai, saved = max(saved, excluded.saved), text = excluded.text, body = excluded.body`,
+      p.id, email, t, t, p.title, p.place, p.line, p.asked, p.changes, p.ai, p.saved, test ? 1 : 0, p.text, p.body);
+    this.sql.exec('DELETE FROM plans WHERE email = ? AND id NOT IN (SELECT id FROM plans WHERE email = ? ORDER BY saved DESC, at DESC LIMIT 100)', email, email);
+    return '';
+  }
+  async mine(key) { const e = await this.owner(key); return e ? this.all('SELECT id, body FROM plans WHERE email = ? AND saved = 1 ORDER BY at DESC LIMIT 30', e).map(r => ({id: r.id, trip: JSON.parse(r.body)})) : null }
+  async unplan(key, id) { const e = await this.owner(key); if (!e) return false; this.sql.exec('DELETE FROM plans WHERE id = ? AND email = ?', id, e); return true }
+  async read(token, id) { return await this.team(token) ? this.one('SELECT text, body FROM plans WHERE id = ?', id) || {text: '', body: '{}'} : null }
   skill(who, name, place, asked) {
     const key = tidy(name); if (key.length < 3 || !this.room(who, 'skills', 60, 3000)) return false; const t = Date.now();
     if (!this.one('SELECT key FROM skills WHERE key = ?', key) && this.one('SELECT COUNT(*) n FROM skills').n >= 5000) return false;
@@ -149,6 +172,7 @@ export class Counter extends DurableObject {
     const seen = Object.fromEntries(this.all('SELECT email, at FROM visits').map(v => [v.email, v.at])), last = Object.fromEntries(this.all("SELECT email, MAX(at) at FROM logins WHERE what = 'in' GROUP BY email").map(v => [v.email, v.at]));
     const testers = await Promise.all([...new Set([...this.testers(), ...this.emails()])].map(async e => ({email: e, last: last[e] || 0, seen: seen[e] || 0, ai: this.has(d, 't ' + (await sha(d + e)).slice(0, 24))})));
     return {
+      plans: this.all("SELECT p.id, p.email, p.first, p.at, p.title, p.place, p.line, p.asked, p.changes, p.ai, p.saved, p.test, (SELECT name FROM logins l WHERE l.email = p.email AND l.name <> '' ORDER BY l.id DESC LIMIT 1) name FROM plans p ORDER BY p.at DESC LIMIT 300"),
       logins: this.all('SELECT at, what, email, name FROM logins ORDER BY id DESC LIMIT 500'), testers,
       people: this.all('SELECT id, at, kind, name, contact, country, title, body, grade, score, status, note, test, checked FROM people ORDER BY id DESC LIMIT 500'),
       skills: this.all('SELECT * FROM skills ORDER BY asked * 3 + seen DESC, last DESC, name LIMIT 2000').map(s => ({...s, words: JSON.parse(s.words || '[]')})),
@@ -162,6 +186,8 @@ export class Counter extends DurableObject {
     if (b.do === 'person') { if (!STATUS.includes(b.status)) return {error: 'bad'}; this.sql.exec('UPDATE people SET status = ?, note = ? WHERE id = ?', b.status, s(b.note, 2000), Number(b.id)) }
     else if (b.do === 'remove') this.sql.exec('DELETE FROM people WHERE id = ?', Number(b.id));
     else if (b.do === 'cleartests') this.sql.exec('DELETE FROM people WHERE test = 1');
+    else if (b.do === 'dropplan') this.sql.exec('DELETE FROM plans WHERE id = ?', s(b.id, 60));
+    else if (b.do === 'dropmytests') this.sql.exec('DELETE FROM plans WHERE test = 1');
     else if (b.do === 'addskills') {
       const src = ['asked', 'found', 'team'].includes(b.source) ? b.source : 'team', t = Date.now(); let added = 0, again = 0;
       for (const x of (Array.isArray(b.list) ? b.list : []).slice(0, 100)) {

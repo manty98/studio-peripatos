@@ -16,6 +16,7 @@ Live address: https://manty98.github.io/studio-peripatos/
 | `dictionary.js` | The list of skills and how typed words are understood |
 | `travel.js` | Cities, distances, flight timings, best months |
 | `planner.js` | Turns what a visitor types into a trip |
+- `food.js`: food trips people cook themselves. One line per town: the dish, its shopping list, a vegetarian dish, what to eat out. Add a line to add a town.
 | `skills.js` | Muay Thai, cooking and wine pages, stories, things to play with |
 | `site.js` | Page switching, phone screens, login screen, to-do list, sights |
 | `map.js` | The world map. Loads after the page is up |
