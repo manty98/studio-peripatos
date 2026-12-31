@@ -10,6 +10,7 @@ Live address: https://manty98.github.io/studio-peripatos/
 | --- | --- |
 | `index.html` | Every page, its words and its styles |
 | `send.js` | Sends what visitors choose to send to the desk, and brings back skills added there |
+| `door.js` | The door people meet while the site is for testers only |
 | `config.js` | The address of the AI server |
 | `words.js` | Page titles, search descriptions, picture descriptions |
 | `dictionary.js` | The list of skills and how typed words are understood |
@@ -40,7 +41,9 @@ Make a client ID in Google Cloud (Clients, Create client, Web application) with 
 
 ## Testers only
 
-The site starts closed: only the Google emails listed at the desk (Settings, Who can use it) and the team can log in and use the AI. The server checks this in `server/src/desk.js`. Untick the box at the desk to open it to everyone.
+The site starts behind a door (`door.js`): only the Google emails listed at the desk (Settings, Who can use it) and the team come in. Others can ask for access and show up under People. The desk can also open the site to look at, or open it fully.
+
+The server enforces the list for the AI and for logins. The pages themselves are public files, here and on GitHub Pages, so the door keeps visitors out but does not hide the code.
 
 ## The desk
 

@@ -30,7 +30,7 @@ export default {
     if (path === '/trip' && req.method === 'GET') return say({name: 'Studio Peripatos AI', ok: true});
     if (path === '/api/skills' && req.method === 'GET') return say(await desk.live(), 200, {'Cache-Control': 'public, max-age=300'});
     if (path === '/api/google' && req.method === 'GET') return say(await desk.gate(), 200, {'Cache-Control': 'public, max-age=30'});
-    if (req.method !== 'POST' || !['/trip', '/api/google', '/api/person', '/api/skill', '/api/count', '/api/forget', '/api/door'].includes(path)) return say({error: 'not_found'}, 404);
+    if (req.method !== 'POST' || !['/trip', '/api/enter', '/api/google', '/api/person', '/api/skill', '/api/count', '/api/forget', '/api/door'].includes(path)) return say({error: 'not_found'}, 404);
     if (!ok) return say({error: 'not_allowed'}, 403);
 
     const raw = await req.text();
@@ -43,9 +43,10 @@ export default {
         if (!KINDS.includes(p.kind) || !/@|\d{5}/.test(p.contact.replace(/[ ()-]/g, ''))) return say({error: 'bad_request'}, 400);
         return await desk.person(me, token, p) ? say({ok: true}) : say({error: 'limit'}, 429);
       }
+      if (path === '/api/enter') return say({ok: await desk.enter(cut(b.key, 80))});
       if (path === '/api/google') {
         const g = await google(b.credential, await desk.client()); if (!g) return say({error: 'google'}, 403);
-        if (g.sure && await desk.isteam(g.email)) return say({team: true});
+        if (g.sure && await desk.isteam(g.email)) return say({team: true, key: await desk.pass(g.email)});
         if ((await desk.gate()).closed && !(g.sure && await desk.allowed(g.email))) return say({error: 'closed', name: g.name, email: g.email}, 403);
         await desk.person(me, token, {kind: 'joined', name: g.name, contact: g.email, country: line(b.country, 60), title: line(b.title, 160), body: '', grade: '', score: 0, device: line(b.device, 80), checked: true});
         return say({name: g.name, email: g.email, key: g.sure ? await desk.pass(g.email) : ''});

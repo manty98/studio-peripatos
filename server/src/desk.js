@@ -36,6 +36,7 @@ export class Counter extends DurableObject {
     // added later, so a database made before them gets them too
     for (const c of ['source', 'why', 'note']) if (!this.one("SELECT name FROM pragma_table_info('skills') WHERE name = ?", c)) this.sql.exec(`ALTER TABLE skills ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
     if (!this.one("SELECT name FROM pragma_table_info('people') WHERE name = 'checked'")) this.sql.exec('ALTER TABLE people ADD COLUMN checked INTEGER NOT NULL DEFAULT 0');
+    if (this.get('door') !== '1') { this.put('closed', 'all'); this.put('door', '1') } // 1 January 2027: the whole site went behind the door
     if (this.get('found') !== '1') { const t = Date.now(); for (const [n, p, f, w] of FOUND) { const india = /, India$/.test(p); this.sql.exec("INSERT OR IGNORE INTO skills (key, name, place, first, last, family, home, abroad, source, why) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'found', ?)", tidy(n), n, p, t, t, f, india ? p : '', india ? '' : p, w) } this.put('found', '1') }
   }
   all(q, ...a) { return this.sql.exec(q, ...a).toArray() }
@@ -51,11 +52,14 @@ export class Counter extends DurableObject {
   }
   limits(d) { return {ai: this.get('ai', 'on') === 'on', person: Number(this.get('person', d.person)), total: Number(this.get('total', d.total))} }
   // may this visitor have an AI plan? The team, once logged in, always may
-  // Testers only: the AI and the login are for the people on the list. On until the team switches it off
-  closed() { return this.get('closed', 'on') === 'on' }
+  // Who can use the site. It starts with testers only, until the team changes it at the desk
+  // all: only testers see the site. on: anyone may look, only testers log in and use the AI. off: open to everyone
+  level() { return this.get('closed', 'all') }
+  closed() { return this.level() !== 'off' }
   testers() { return this.get('testers').split(',').filter(Boolean) }
   allowed(email) { return this.testers().includes(email) || this.emails().includes(email) }
-  gate() { return {id: this.client(), closed: this.closed()} }
+  gate() { return {id: this.client(), closed: this.closed(), door: this.level() === 'all'} }
+  async enter(key) { return !!await this.tester(key) }
   async pass(email) { const t = random(), now = Date.now(); this.sql.exec('DELETE FROM passes WHERE until < ?', now); this.sql.exec('INSERT INTO passes (id, email, until) VALUES (?, ?, ?)', await sha(t), email, now + MONTH); return t }
   // taking someone off the list stops their pass at once
   async tester(key) { if (!/^[0-9a-f]{64}$/.test(key)) return ''; const r = this.one('SELECT email, until FROM passes WHERE id = ?', await sha(key)); return r && r.until > Date.now() && this.allowed(r.email) ? r.email : '' }
@@ -76,6 +80,7 @@ export class Counter extends DurableObject {
   // ---- what the website sends ----
   async person(who, token, p) {
     if (!this.room(who, 'people', 40, 3000)) return false;
+    if (p.kind === 'tester' && this.one("SELECT id FROM people WHERE kind = 'tester' AND contact = ? AND status = 'new'", p.contact)) return true;
     const test = await this.team(token) ? 1 : 0, device = p.device ? await sha(p.device) : '';
     if (p.kind === 'joined' && device && this.one("SELECT id FROM people WHERE device = ? AND contact = ? AND kind = 'joined'", device, p.contact)) return true;
     this.sql.exec('INSERT INTO people (at, kind, name, contact, country, title, body, grade, score, device, test, checked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', Date.now(), p.kind, p.name, p.contact, p.country, p.title, p.body, p.grade, p.score, device, test, p.checked ? 1 : 0);
@@ -134,7 +139,7 @@ export class Counter extends DurableObject {
       skills: this.all('SELECT * FROM skills ORDER BY asked * 3 + seen DESC, last DESC, name LIMIT 2000').map(s => ({...s, words: JSON.parse(s.words || '[]')})),
       trips: this.all('SELECT skill, place, SUM(n) n, SUM(CASE WHEN ai = 1 THEN n ELSE 0 END) ai FROM trips WHERE day >= ? GROUP BY skill, place ORDER BY n DESC LIMIT 100', from),
       days: this.all('SELECT day, SUM(n) n, SUM(CASE WHEN ai = 1 THEN n ELSE 0 END) ai FROM trips WHERE day >= ? GROUP BY day ORDER BY day', from),
-      today: {everyone: this.has(d, 'everyone'), team: this.has(d, 'team')}, settings: {...this.limits(defaults), emails: this.emails(), google: this.client(), closed: this.closed(), testers: this.testers()}, families: FAMILIES
+      today: {everyone: this.has(d, 'everyone'), team: this.has(d, 'team')}, settings: {...this.limits(defaults), emails: this.emails(), google: this.client(), closed: this.level(), testers: this.testers()}, families: FAMILIES
     };
   }
   async change(token, b) {
@@ -162,7 +167,7 @@ export class Counter extends DurableObject {
       else return {error: 'bad'};
     } else if (b.do === 'settings') {
       const n = (v, a, z) => Math.min(z, Math.max(a, Math.round(Number(v)) || a));
-      if (b.testers !== undefined) { const l = [...new Set(s(b.testers, 8000).toLowerCase().split(/[\s,;]+/).filter(Boolean))]; if (l.length > 100 || l.some(x => !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x))) return {error: 'email'}; this.put('testers', l.join(',')); this.put('closed', b.closed ? 'on' : 'off') }
+      if (b.testers !== undefined) { const l = [...new Set(s(b.testers, 8000).toLowerCase().split(/[\s,;]+/).filter(Boolean))]; if (l.length > 100 || l.some(x => !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x))) return {error: 'email'}; this.put('testers', l.join(',')); this.put('closed', ['all', 'on', 'off'].includes(b.closed) ? b.closed : b.closed ? 'on' : 'off') }
       if (b.google !== undefined) { const g = s(b.google, 200); if (g && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(g)) return {error: 'google'}; this.put('google', g) }
       if (b.emails !== undefined) { const l = [...new Set(s(b.emails, 1000).toLowerCase().split(/[\s,;]+/).filter(Boolean))]; if (l.length > 20 || l.some(x => !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x))) return {error: 'email'}; this.put('emails', l.join(',')) }
       if (b.person !== undefined) { this.put('ai', b.ai ? 'on' : 'off'); this.put('person', n(b.person, 1, 200)); this.put('total', n(b.total, 1, 5000)) }
