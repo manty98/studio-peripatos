@@ -9,6 +9,7 @@ Live address: https://manty98.github.io/studio-peripatos/
 | File | What it holds |
 | --- | --- |
 | `index.html` | Every page, its words and its styles |
+| `send.js` | Sends what visitors choose to send to the desk, and brings back skills added there |
 | `config.js` | The address of the AI server |
 | `words.js` | Page titles, search descriptions, picture descriptions |
 | `dictionary.js` | The list of skills and how typed words are understood |
@@ -26,14 +27,22 @@ To change words on a page, edit `index.html`. The famous places are at the top o
 
 Cloudflare is connected to this repository and updates itself on every push to `main`. It serves the website at https://studio-peripatos.studioperipatos.workers.dev and answers `/trip` there with the AI. It needs no key, answers only our own websites, gives each visitor a few plans a day, and stops for everyone at a daily limit.
 
-- Limits and allowed websites: `wrangler.jsonc`.
+- Allowed websites and starting limits: `wrangler.jsonc`. Limits set at the desk win.
 - What the AI is told: `server/src/rules.js`.
 - Tests: `cd server && npm test`.
 - `.assetsignore` lists what Cloudflare must not show as web pages.
 
+## The desk
+
+The team's private page is https://studio-peripatos.studioperipatos.workers.dev/admin. It shows the people who wrote to us, skills waiting for review, what people build, and the AI limits. "Open the site in test mode" removes the login wall and our daily limit.
+
+- The database and the login: `server/src/desk.js`. The page: `server/src/admin.html`. The website's side: `send.js`.
+- Forgotten the password? Put the scrambled form (SHA-256, small letters, no dashes) of a new one-time code in `SETUP` in `server/src/desk.js`, push, and set a new password on the page.
+- The database lives in the Cloudflare account, not in this repository. Never put visitors' details in these files: anyone can read them.
+
 ## Good to know
 
-- Names and phone numbers typed at login stay in the visitor's own browser. They do not reach us until a database is connected.
+- Saved trips stay in the visitor's own browser. When someone makes an account or sends us something, their name, number or email and message go to the desk. Nothing is checked by a code, so a number could be mistyped or made up.
 - Trip plans can be written by an AI through the small server in `server/`. Its address goes in `config.js`. When that is empty, or the AI is busy or over its daily limit, the rules in `planner.js` write the plan instead. Never put a key in these files: anyone can read them.
 - When the web address changes, replace `manty98.github.io/studio-peripatos` in `index.html`, `pdf.js`, `404.html` and here.
 - `pdf.js` includes the QR code generator by Kazuhiko Arase (MIT licence). The Figtree and Caveat fonts are under the SIL Open Font License.

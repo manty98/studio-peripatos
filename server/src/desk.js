@@ -1,0 +1,134 @@
+// The team's desk: one small database (a Cloudflare Durable Object) and everything that reads or writes it.
+// It holds the people who write to us, skills waiting for review, counts, settings and the team login.
+import {DurableObject} from 'cloudflare:workers';
+
+// The one-time code that lets the owner choose the password. Only its scrambled form is here, and it works once.
+// Forgotten the password? Put the scrambled form of a new code here, push, and set a new password at /admin.
+const SETUP = '8117c98dfad8f8a86d35b62a49a304c4d85436b4f9680cffd65f29a3d116f48f';
+
+const enc = new TextEncoder(), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+export const sha = async s => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+export const day = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
+const same = (a, b) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0 };
+const slow = async (pass, salt) => hex(await crypto.subtle.deriveBits({name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: 100000}, await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']), 256));
+const random = () => hex(crypto.getRandomValues(new Uint8Array(32)));
+const MONTH = 30 * 864e5, TRIES = 6, WAIT = 15 * 6e4;
+export const FAMILIES = ['craft', 'art', 'food', 'drink', 'martial', 'sport', 'water', 'adventure', 'dance', 'music', 'stage', 'style', 'nature', 'mind', 'wellness', 'tech'];
+export const STATUS = ['new', 'talking', 'won', 'closed'];
+const tidy = s => String(s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+export class Counter extends DurableObject {
+  constructor(state, env) {
+    super(state, env); this.sql = state.storage.sql;
+    for (const t of [
+      'uses (day TEXT NOT NULL, who TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, who))',
+      "people (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, name TEXT, contact TEXT, country TEXT, title TEXT, body TEXT, grade TEXT, score INTEGER, status TEXT NOT NULL DEFAULT 'new', note TEXT NOT NULL DEFAULT '', device TEXT, test INTEGER NOT NULL DEFAULT 0)",
+      "skills (key TEXT PRIMARY KEY, name TEXT NOT NULL, place TEXT, asked INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, first INTEGER, last INTEGER, status TEXT NOT NULL DEFAULT 'new', family TEXT, home TEXT, abroad TEXT, words TEXT)",
+      'trips (day TEXT NOT NULL, skill TEXT NOT NULL, place TEXT NOT NULL, ai INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, skill, place, ai))',
+      'settings (key TEXT PRIMARY KEY, val TEXT NOT NULL)',
+      'sessions (id TEXT PRIMARY KEY, until INTEGER NOT NULL)'
+    ]) this.sql.exec('CREATE TABLE IF NOT EXISTS ' + t);
+  }
+  all(q, ...a) { return this.sql.exec(q, ...a).toArray() }
+  one(q, ...a) { return this.all(q, ...a)[0] }
+  get(k, or = '') { return this.one('SELECT val FROM settings WHERE key = ?', k)?.val ?? or }
+  put(k, v) { this.sql.exec('INSERT INTO settings (key, val) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET val = excluded.val', k, String(v)) }
+
+  // ---- counting ----
+  has(d, w) { return this.one('SELECT n FROM uses WHERE day = ? AND who = ?', d, w)?.n || 0 }
+  tick(d, w) {
+    if (!this.one('SELECT n FROM uses WHERE day = ? LIMIT 1', d)) this.sql.exec('DELETE FROM uses WHERE day < ?', day(Date.now() - 864e5));
+    this.sql.exec('INSERT INTO uses (day, who, n) VALUES (?, ?, 1) ON CONFLICT (day, who) DO UPDATE SET n = n + 1', d, w);
+  }
+  limits(d) { return {ai: this.get('ai', 'on') === 'on', person: Number(this.get('person', d.person)), total: Number(this.get('total', d.total))} }
+  // may this visitor have an AI plan? The team, once logged in, always may
+  async use(who, token, defaults) {
+    const d = day();
+    if (await this.team(token)) { this.tick(d, 'team'); return '' }
+    const l = this.limits(defaults);
+    if (!l.ai) return 'off';
+    if (this.has(d, who) >= l.person) return 'you';
+    if (this.has(d, 'everyone') >= l.total) return 'everyone';
+    this.tick(d, who); this.tick(d, 'everyone'); return '';
+  }
+  // a ceiling on everything else strangers can write: per visitor, and for everybody
+  room(who, what, mine, all) { const d = day(), a = what + ' ' + who, b = what + ' all'; if (this.has(d, a) >= mine || this.has(d, b) >= all) return false; this.tick(d, a); this.tick(d, b); return true }
+
+  // ---- what the website sends ----
+  async person(who, token, p) {
+    if (!this.room(who, 'people', 40, 3000)) return false;
+    const test = await this.team(token) ? 1 : 0, device = p.device ? await sha(p.device) : '';
+    if (p.kind === 'joined' && device && this.one("SELECT id FROM people WHERE device = ? AND contact = ? AND kind = 'joined'", device, p.contact)) return true;
+    this.sql.exec('INSERT INTO people (at, kind, name, contact, country, title, body, grade, score, device, test) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', Date.now(), p.kind, p.name, p.contact, p.country, p.title, p.body, p.grade, p.score, device, test);
+    return true;
+  }
+  async forget(who, device) { if (!device || !this.room(who, 'forget', 20, 3000)) return false; this.sql.exec('DELETE FROM people WHERE device = ?', await sha(device)); return true }
+  skill(who, name, place, asked) {
+    const key = tidy(name); if (key.length < 3 || !this.room(who, 'skills', 60, 3000)) return false; const t = Date.now();
+    if (!this.one('SELECT key FROM skills WHERE key = ?', key) && this.one('SELECT COUNT(*) n FROM skills').n >= 5000) return false;
+    this.sql.exec('INSERT INTO skills (key, name, place, asked, seen, first, last) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET asked = asked + excluded.asked, seen = seen + excluded.seen, last = excluded.last', key, name, place, asked ? 1 : 0, asked ? 0 : 1, t, t);
+    return true;
+  }
+  async trip(who, token, skill, place, ai) {
+    if (await this.team(token)) return true;
+    if (!this.room(who, 'trips', 100, 8000)) return false; const d = day();
+    this.sql.exec('INSERT INTO trips (day, skill, place, ai, n) VALUES (?, ?, ?, ?, 1) ON CONFLICT (day, skill, place, ai) DO UPDATE SET n = n + 1', d, skill, place, ai ? 1 : 0); return true;
+  }
+  live() { return this.all("SELECT name, family, home, abroad, words FROM skills WHERE status = 'live' ORDER BY rowid").map(s => ({n: s.name, f: s.family, d: s.home || '', o: s.abroad || '', a: JSON.parse(s.words || '[]')})) }
+
+  // ---- the team login ----
+  ready() { return !!this.get('pass') && this.get('code') === SETUP }
+  async team(token) { if (!token) return false; const r = this.one('SELECT until FROM sessions WHERE id = ?', await sha(token)); return !!r && r.until > Date.now() }
+  async open() { const t = random(), now = Date.now(); this.sql.exec('DELETE FROM sessions WHERE until < ?', now); this.sql.exec('INSERT INTO sessions (id, until) VALUES (?, ?)', await sha(t), now + MONTH); return t }
+  // six wrong guesses and that address waits fifteen minutes; six hundred from anywhere and everybody does
+  blocked(who) { const s = 'try ' + Math.floor(Date.now() / WAIT); return this.has(s, who) >= TRIES || this.has(s, 'any') >= 600 }
+  wrong(who) { const s = 'try ' + Math.floor(Date.now() / WAIT); this.sql.exec("DELETE FROM uses WHERE day LIKE 'try %' AND day <> ?", s); for (const w of [who, 'any']) this.sql.exec('INSERT INTO uses (day, who, n) VALUES (?, ?, 1) ON CONFLICT (day, who) DO UPDATE SET n = n + 1', s, w) }
+  async setup(who, code, pass) {
+    if (this.ready()) return {error: 'done'};
+    if (this.blocked(who)) return {error: 'wait'};
+    if (!same(await sha(tidy(code).replace(/ /g, '')), SETUP)) { this.wrong(who); return {error: 'code'} }
+    if (pass.length < 10) return {error: 'short'};
+    const salt = random(), h = await slow(pass, salt);
+    if (this.ready()) return {error: 'done'};
+    this.sql.exec('DELETE FROM sessions'); this.put('salt', salt); this.put('pass', h); this.put('code', SETUP); return {token: await this.open()};
+  }
+  async login(who, pass) {
+    if (!this.ready()) return {error: 'setup'};
+    if (this.blocked(who)) return {error: 'wait'};
+    this.wrong(who); // counted before the slow part, so guesses sent together cannot slip through
+    if (!same(await slow(pass, this.get('salt')), this.get('pass'))) return {error: 'pass'};
+    this.sql.exec("DELETE FROM uses WHERE day LIKE 'try %' AND who = ?", who); return {token: await this.open()};
+  }
+  async logout(token, everywhere) { if (everywhere) this.sql.exec('DELETE FROM sessions'); else this.sql.exec('DELETE FROM sessions WHERE id = ?', await sha(token)) }
+
+  // ---- what the desk shows and changes. Every one checks the login first ----
+  async see(token, defaults) {
+    if (!await this.team(token)) return null; const d = day(), from = day(Date.now() - 29 * 864e5);
+    return {
+      people: this.all('SELECT id, at, kind, name, contact, country, title, body, grade, score, status, note, test FROM people ORDER BY id DESC LIMIT 500'),
+      skills: this.all('SELECT * FROM skills ORDER BY asked * 3 + seen DESC, last DESC LIMIT 1000').map(s => ({...s, words: JSON.parse(s.words || '[]')})),
+      trips: this.all('SELECT skill, place, SUM(n) n, SUM(CASE WHEN ai = 1 THEN n ELSE 0 END) ai FROM trips WHERE day >= ? GROUP BY skill, place ORDER BY n DESC LIMIT 100', from),
+      days: this.all('SELECT day, SUM(n) n, SUM(CASE WHEN ai = 1 THEN n ELSE 0 END) ai FROM trips WHERE day >= ? GROUP BY day ORDER BY day', from),
+      today: {everyone: this.has(d, 'everyone'), team: this.has(d, 'team')}, settings: this.limits(defaults), families: FAMILIES
+    };
+  }
+  async change(token, b) {
+    if (!await this.team(token)) return null; const s = (v, n) => typeof v === 'string' ? v.trim().slice(0, n) : '';
+    if (b.do === 'person') { if (!STATUS.includes(b.status)) return {error: 'bad'}; this.sql.exec('UPDATE people SET status = ?, note = ? WHERE id = ?', b.status, s(b.note, 2000), Number(b.id)) }
+    else if (b.do === 'remove') this.sql.exec('DELETE FROM people WHERE id = ?', Number(b.id));
+    else if (b.do === 'cleartests') this.sql.exec('DELETE FROM people WHERE test = 1');
+    else if (b.do === 'skill') {
+      const was = this.one('SELECT key FROM skills WHERE key = ?', s(b.key, 80)), name = s(b.name, 60), home = s(b.home, 60), abroad = s(b.abroad, 60);
+      if (b.status === 'live') {
+        if (tidy(name).length < 3 || !FAMILIES.includes(b.family) || !home && !abroad) return {error: 'missing'};
+        const words = [...new Set([name, ...(Array.isArray(b.words) ? b.words : [])].map(tidy).filter(x => x.length > 2 && x.length < 50))].slice(0, 20), key = was?.key || tidy(name), t = Date.now();
+        this.sql.exec("INSERT INTO skills (key, name, first, last, status, family, home, abroad, words) VALUES (?, ?, ?, ?, 'live', ?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET name = excluded.name, status = 'live', family = excluded.family, home = excluded.home, abroad = excluded.abroad, words = excluded.words", key, name, t, t, b.family, home, abroad, JSON.stringify(words));
+      } else if (was && (b.status === 'no' || b.status === 'new')) this.sql.exec('UPDATE skills SET status = ? WHERE key = ?', b.status, was.key);
+      else return {error: 'bad'};
+    } else if (b.do === 'settings') {
+      const n = (v, a, z) => Math.min(z, Math.max(a, Math.round(Number(v)) || a));
+      this.put('ai', b.ai ? 'on' : 'off'); this.put('person', n(b.person, 1, 200)); this.put('total', n(b.total, 1, 5000));
+    } else return {error: 'bad'};
+    return {ok: true};
+  }
+}

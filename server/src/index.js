@@ -1,35 +1,57 @@
 // The small server between the website and the AI. It runs on Cloudflare.
 // It keeps the AI out of reach of strangers: only our site may call it, each visitor gets a few plans a day,
 // and there is one limit for everybody, so the free allowance cannot be drained.
-import {DurableObject} from 'cloudflare:workers';
+// It also serves the team's desk at /admin and keeps what the website sends (see desk.js).
 import {RULES} from './rules.js';
+import {Counter, day, sha} from './desk.js';
+import PAGE from './admin.html';
+export {Counter};
 
 // tried in this order; the second is used when the first is busy or answers with something we cannot read
 const MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/openai/gpt-oss-20b'];
 const cut = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
 const sites = env => (env.SITES || '').split(',').map(x => x.trim()).filter(Boolean);
 
+const cookie = req => (req.headers.get('Cookie') || '').match(/(?:^|; )__Host-desk=([0-9a-f]{64})(?:;|$)/)?.[1] || '';
+const limits = env => ({person: Number(env.PER_PERSON || 12), total: Number(env.PER_DAY || 130)});
+// a visitor's address is scrambled with the date, so it cannot be followed from day to day
+const who = async req => (await sha(day() + '|' + (req.headers.get('CF-Connecting-IP') || 'unknown'))).slice(0, 24);
+const KINDS = ['joined', 'trip', 'call', 'plan', 'course', 'letter', 'stuck'];
+
 export default {
   async fetch(req, env) {
-    const from = req.headers.get('Origin') || '', ok = sites(env).includes(from);
-    const head = {'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Origin', ...(ok ? {'Access-Control-Allow-Origin': from} : {})};
-    const say = (o, status = 200) => new Response(JSON.stringify(o), {status, headers: head});
-    const path = new URL(req.url).pathname;
+    const url = new URL(req.url), path = url.pathname, from = req.headers.get('Origin') || '', ok = sites(env).includes(from), desk = env.COUNTER.get(env.COUNTER.idFromName('all'));
+    const head = {'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Origin', 'X-Content-Type-Options': 'nosniff', ...(ok ? {'Access-Control-Allow-Origin': from} : {})};
+    const say = (o, status = 200, more = {}) => new Response(JSON.stringify(o), {status, headers: {...head, ...more}});
+    if (path === '/admin') return page();
+    if (path.startsWith('/api/admin/')) return admin(req, env, desk, path.slice(11), url, say);
     if (req.method === 'OPTIONS') return new Response(null, {status: ok ? 204 : 403, headers: {...head, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400'}});
     if (path === '/trip' && req.method === 'GET') return say({name: 'Studio Peripatos AI', ok: true});
-    if (path !== '/trip' || req.method !== 'POST') return say({error: 'not_found'}, 404);
+    if (path === '/api/skills' && req.method === 'GET') return say(await desk.live(), 200, {'Cache-Control': 'public, max-age=300'});
+    if (req.method !== 'POST' || !['/trip', '/api/person', '/api/skill', '/api/count', '/api/forget'].includes(path)) return say({error: 'not_found'}, 404);
     if (!ok) return say({error: 'not_allowed'}, 403);
 
     const raw = await req.text();
     if (raw.length > 16000) return say({error: 'too_long'}, 413);
-    let b; try { b = JSON.parse(raw) } catch { return say({error: 'bad_request'}, 400) }
-    const said = (Array.isArray(b?.said) ? b.said : []).slice(-8).map(x => typeof x === 'string' ? cut(x, 900) : {you_asked: cut(x?.you_asked, 200), they_answered: cut(x?.they_answered, 900)});
-    if (!said.length) return say({error: 'bad_request'}, 400);
+    let b; try { b = JSON.parse(raw) } catch { b = null } if (!b || typeof b !== 'object') return say({error: 'bad_request'}, 400);
+    const me = await who(req), token = cookie(req), line = (v, n) => cut(v, n).replace(/\s+/g, ' ').trim();
+    try {
+      if (path === '/api/person') {
+        const p = {kind: b.kind, name: line(b.name, 60), contact: line(b.contact, 120), country: line(b.country, 60), title: line(b.title, 160), body: cut(b.body, 4000).trim(), grade: /^[ABC]$/.test(b.grade) ? b.grade : '', score: Math.min(100, Math.max(0, Math.round(Number(b.score)) || 0)), device: line(b.device, 80)};
+        if (!KINDS.includes(p.kind) || !/@|\d{5}/.test(p.contact.replace(/[ ()-]/g, ''))) return say({error: 'bad_request'}, 400);
+        return await desk.person(me, token, p) ? say({ok: true}) : say({error: 'limit'}, 429);
+      }
+      if (path === '/api/forget') return await desk.forget(me, line(b.device, 80)) ? say({ok: true}) : say({error: 'limit'}, 429);
+      if (path === '/api/skill') { const n = line(b.name, 60); if (n.length < 3 || /@|\d{4}|https?:/.test(n)) return say({error: 'bad_request'}, 400); return await desk.skill(me, n, line(b.place, 60), b.asked === true) ? say({ok: true}) : say({error: 'limit'}, 429) }
+      if (path === '/api/count') { const n = line(b.skill, 60); if (!n) return say({error: 'bad_request'}, 400); await desk.trip(me, token, n, line(b.place, 60), b.ai === true); return say({ok: true}) }
+    } catch (e) { console.error(path, e?.message); return say({error: 'down'}, 503) }
 
+    const said = (Array.isArray(b.said) ? b.said : []).slice(-8).map(x => typeof x === 'string' ? cut(x, 900) : {you_asked: cut(x?.you_asked, 200), they_answered: cut(x?.they_answered, 900)});
+    if (!said.length) return say({error: 'bad_request'}, 400);
     // count first, so a failed count can never mean unlimited use
     try {
-      const limit = await count(env, req.headers.get('CF-Connecting-IP') || 'unknown');
-      if (limit) return say({error: 'limit', who: limit}, 429);
+      const limit = await desk.use(me, token, limits(env));
+      if (limit) return say({error: limit === 'off' ? 'off' : 'limit', who: limit}, 429);
     } catch (e) { console.error('count', e?.message); return say({error: 'down'}, 503) }
 
     const told = (Array.isArray(b.told) ? b.told : []).slice(0, 14).map(x => cut(x, 200));
@@ -42,6 +64,31 @@ export default {
     return plan ? say({plan}) : say({error: 'down'}, 503);
   }
 };
+
+// ---- the team's page. Only our own address may talk to it, and only with the login cookie ----
+function page() {
+  const n = crypto.randomUUID().replace(/-/g, '');
+  return new Response(PAGE.replaceAll('__NONCE__', n), {headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${n}'; style-src 'nonce-${n}'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`}});
+}
+async function admin(req, env, desk, what, url, say) {
+  const token = cookie(req), set = (t, age) => ({'Set-Cookie': `__Host-desk=${t}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}`});
+  try {
+    if (req.method === 'GET' && what === 'me') return say({team: await desk.team(token), ready: await desk.ready()});
+    if (req.method === 'GET' && what === 'all') { const r = await desk.see(token, limits(env)); return r ? say(r) : say({error: 'login'}, 401) }
+    if (req.method !== 'POST') return say({error: 'not_found'}, 404);
+    if (req.headers.get('Origin') !== url.origin) return say({error: 'not_allowed'}, 403);
+    const raw = await req.text(); if (raw.length > 16000) return say({error: 'too_long'}, 413);
+    let b; try { b = JSON.parse(raw) } catch { b = null } if (!b || typeof b !== 'object') return say({error: 'bad_request'}, 400);
+    if (what === 'setup' || what === 'login') {
+      const me = await who(req), pass = cut(b.pass, 200), r = what === 'setup' ? await desk.setup(me, cut(b.code, 80), pass) : await desk.login(me, pass);
+      return r.token ? say({ok: true}, 200, set(r.token, 2592000)) : say(r, r.error === 'wait' ? 429 : 403);
+    }
+    if (what === 'logout') { if (await desk.team(token)) await desk.logout(token, b.everywhere === true); return say({ok: true}, 200, set('', 0)) }
+    if (what === 'change') { const r = await desk.change(token, b); return !r ? say({error: 'login'}, 401) : say(r, r.error ? 400 : 200) }
+    return say({error: 'not_found'}, 404);
+  } catch (e) { console.error('admin', what, e?.message); return say({error: 'down'}, 503) }
+}
 
 async function write(env, messages) {
   const stop = Date.now() + 40000;
@@ -69,22 +116,3 @@ export function read(r) {
   try { return good(JSON.parse(t.slice(a, z + 1))) } catch { try { return good(JSON.parse(t.slice(a, z + 1).replace(/,\s*([}\]])/g, '$1'))) } catch { return null } }
 }
 const good = o => o && (typeof o.no === 'string' && o.no || typeof o.title === 'string' && o.title && Array.isArray(o.days) && o.days.length > 2) ? o : null;
-
-// Ask the counter below whether this visitor, or everybody together, has used up today's plans.
-async function count(env, ip) {
-  const day = new Date().toISOString().slice(0, 10), hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(day + '|' + ip)), who = [...new Uint8Array(hash)].slice(0, 12).map(x => x.toString(16).padStart(2, '0')).join('');
-  return env.COUNTER.get(env.COUNTER.idFromName('all')).add(day, who, Number(env.PER_PERSON || 12), Number(env.PER_DAY || 130));
-}
-
-// One row per visitor per day. The address is scrambled, and older days are deleted.
-export class Counter extends DurableObject {
-  constructor(state, env) { super(state, env); this.sql = state.storage.sql; this.sql.exec('CREATE TABLE IF NOT EXISTS uses (day TEXT NOT NULL, who TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, who))') }
-  add(day, who, mine, all) {
-    const has = w => this.sql.exec('SELECT n FROM uses WHERE day = ? AND who = ?', day, w).toArray()[0]?.n || 0;
-    if (has(who) >= mine) return 'you';
-    if (has('everyone') >= all) return 'everyone';
-    if (!has('everyone')) this.sql.exec('DELETE FROM uses WHERE day < ?', day);
-    for (const w of [who, 'everyone']) this.sql.exec('INSERT INTO uses (day, who, n) VALUES (?, ?, 1) ON CONFLICT (day, who) DO UPDATE SET n = n + 1', day, w);
-    return '';
-  }
-}
