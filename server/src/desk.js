@@ -1,6 +1,7 @@
 // The team's desk: one small database (a Cloudflare Durable Object) and everything that reads or writes it.
 // It holds the people who write to us, skills waiting for review, counts, settings and the team login.
 import {DurableObject} from 'cloudflare:workers';
+import {FOUND} from './found.js';
 
 // The one-time code that lets the owner choose the password. Only its scrambled form is here, and it works once.
 // Forgotten the password? Put the scrambled form of a new code here, push, and set a new password at /admin.
@@ -13,7 +14,7 @@ const same = (a, b) => { if (a.length !== b.length) return false; let d = 0; for
 const slow = async (pass, salt) => hex(await crypto.subtle.deriveBits({name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: 100000}, await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']), 256));
 const random = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 const MONTH = 30 * 864e5, TRIES = 6, WAIT = 15 * 6e4;
-export const FAMILIES = ['craft', 'art', 'food', 'drink', 'martial', 'sport', 'water', 'adventure', 'dance', 'music', 'stage', 'style', 'nature', 'mind', 'wellness', 'tech'];
+export const FAMILIES = ['craft', 'art', 'food', 'drink', 'martial', 'sport', 'water', 'adventure', 'dance', 'music', 'stage', 'style', 'nature', 'mind', 'wellness', 'tech', 'cui', 'lang', 'cert', 'inspire'];
 export const STATUS = ['new', 'talking', 'won', 'closed'];
 // Typing one of these at the website's own login opens the desk's door. The password is still needed. Add more at the desk.
 const OWNER = 'studioperipatos@gmail.com';
@@ -30,6 +31,9 @@ export class Counter extends DurableObject {
       'settings (key TEXT PRIMARY KEY, val TEXT NOT NULL)',
       'sessions (id TEXT PRIMARY KEY, until INTEGER NOT NULL)'
     ]) this.sql.exec('CREATE TABLE IF NOT EXISTS ' + t);
+    // added later, so a database made before them gets them too
+    for (const c of ['source', 'why', 'note']) if (!this.one("SELECT name FROM pragma_table_info('skills') WHERE name = ?", c)) this.sql.exec(`ALTER TABLE skills ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
+    if (this.get('found') !== '1') { const t = Date.now(); for (const [n, p, f, w] of FOUND) { const india = /, India$/.test(p); this.sql.exec("INSERT OR IGNORE INTO skills (key, name, place, first, last, family, home, abroad, source, why) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'found', ?)", tidy(n), n, p, t, t, f, india ? p : '', india ? '' : p, w) } this.put('found', '1') }
   }
   all(q, ...a) { return this.sql.exec(q, ...a).toArray() }
   one(q, ...a) { return this.all(q, ...a)[0] }
@@ -110,7 +114,7 @@ export class Counter extends DurableObject {
     if (!await this.team(token)) return null; const d = day(), from = day(Date.now() - 29 * 864e5);
     return {
       people: this.all('SELECT id, at, kind, name, contact, country, title, body, grade, score, status, note, test FROM people ORDER BY id DESC LIMIT 500'),
-      skills: this.all('SELECT * FROM skills ORDER BY asked * 3 + seen DESC, last DESC LIMIT 1000').map(s => ({...s, words: JSON.parse(s.words || '[]')})),
+      skills: this.all('SELECT * FROM skills ORDER BY asked * 3 + seen DESC, last DESC, name LIMIT 2000').map(s => ({...s, words: JSON.parse(s.words || '[]')})),
       trips: this.all('SELECT skill, place, SUM(n) n, SUM(CASE WHEN ai = 1 THEN n ELSE 0 END) ai FROM trips WHERE day >= ? GROUP BY skill, place ORDER BY n DESC LIMIT 100', from),
       days: this.all('SELECT day, SUM(n) n, SUM(CASE WHEN ai = 1 THEN n ELSE 0 END) ai FROM trips WHERE day >= ? GROUP BY day ORDER BY day', from),
       today: {everyone: this.has(d, 'everyone'), team: this.has(d, 'team')}, settings: {...this.limits(defaults), emails: this.emails()}, families: FAMILIES
@@ -121,13 +125,23 @@ export class Counter extends DurableObject {
     if (b.do === 'person') { if (!STATUS.includes(b.status)) return {error: 'bad'}; this.sql.exec('UPDATE people SET status = ?, note = ? WHERE id = ?', b.status, s(b.note, 2000), Number(b.id)) }
     else if (b.do === 'remove') this.sql.exec('DELETE FROM people WHERE id = ?', Number(b.id));
     else if (b.do === 'cleartests') this.sql.exec('DELETE FROM people WHERE test = 1');
+    else if (b.do === 'addskills') {
+      const src = ['asked', 'found', 'team'].includes(b.source) ? b.source : 'team', t = Date.now(); let added = 0, again = 0;
+      for (const x of (Array.isArray(b.list) ? b.list : []).slice(0, 100)) {
+        const name = s(x?.name, 60), place = s(x?.place, 60), key = tidy(name); if (key.length < 3) continue;
+        if (this.one('SELECT key FROM skills WHERE key = ?', key)) { again++; if (src === 'asked') this.sql.exec('UPDATE skills SET asked = asked + 1, last = ? WHERE key = ?', t, key) }
+        else { added++; this.sql.exec('INSERT INTO skills (key, name, place, asked, first, last, source) VALUES (?, ?, ?, ?, ?, ?, ?)', key, name, place, src === 'asked' ? 1 : 0, t, t, src) }
+      }
+      return {ok: true, added, again};
+    }
     else if (b.do === 'skill') {
-      const was = this.one('SELECT key FROM skills WHERE key = ?', s(b.key, 80)), name = s(b.name, 60), home = s(b.home, 60), abroad = s(b.abroad, 60);
+      const was = this.one('SELECT key FROM skills WHERE key = ?', s(b.key, 80)), name = s(b.name, 60), home = s(b.home, 60), abroad = s(b.abroad, 60), note = s(b.note, 1000);
       if (b.status === 'live') {
         if (tidy(name).length < 3 || !FAMILIES.includes(b.family) || !home && !abroad) return {error: 'missing'};
         const words = [...new Set([name, ...(Array.isArray(b.words) ? b.words : [])].map(tidy).filter(x => x.length > 2 && x.length < 50))].slice(0, 20), key = was?.key || tidy(name), t = Date.now();
-        this.sql.exec("INSERT INTO skills (key, name, first, last, status, family, home, abroad, words) VALUES (?, ?, ?, ?, 'live', ?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET name = excluded.name, status = 'live', family = excluded.family, home = excluded.home, abroad = excluded.abroad, words = excluded.words", key, name, t, t, b.family, home, abroad, JSON.stringify(words));
-      } else if (was && (b.status === 'no' || b.status === 'new')) this.sql.exec('UPDATE skills SET status = ? WHERE key = ?', b.status, was.key);
+        this.sql.exec("INSERT INTO skills (key, name, first, last, status, family, home, abroad, words, note) VALUES (?, ?, ?, ?, 'live', ?, ?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET name = excluded.name, status = 'live', family = excluded.family, home = excluded.home, abroad = excluded.abroad, words = excluded.words, note = excluded.note", key, name, t, t, b.family, home, abroad, JSON.stringify(words), note);
+      } else if (was && b.status === 'keep') this.sql.exec('UPDATE skills SET name = ?, family = ?, home = ?, abroad = ?, note = ? WHERE key = ?', tidy(name).length > 2 ? name : was.key, FAMILIES.includes(b.family) ? b.family : '', home, abroad, note, was.key);
+      else if (was && (b.status === 'no' || b.status === 'new')) this.sql.exec('UPDATE skills SET status = ? WHERE key = ?', b.status, was.key);
       else return {error: 'bad'};
     } else if (b.do === 'settings') {
       const n = (v, a, z) => Math.min(z, Math.max(a, Math.round(Number(v)) || a));
