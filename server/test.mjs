@@ -1,0 +1,15 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';
+import app,{read} from './src/index.js';
+const S='https://manty98.github.io',PLAN={title:'T',days:[{t:1},{t:2},{t:3}]};
+const db=()=>{const d=new DatabaseSync(':memory:');return{raw:d,exec:async s=>d.exec(s),prepare:q=>({bind:(...a)=>({first:async k=>d.prepare(q).get(...a)?.[k],run:async()=>d.prepare(q).run(...a)})})}};
+const env=(run,o={})=>({SITES:S,PER_PERSON:'3',PER_DAY:'5',DB:db(),AI:{run},...o});
+const good=async()=>({choices:[{message:{content:JSON.stringify(PLAN)}}]});
+const post=(e,b={said:['learn pottery']},h={})=>app.fetch(new Request('https://x.dev/trip',{method:'POST',headers:{Origin:S,'CF-Connecting-IP':'1.1.1.1',...h},body:typeof b==='string'?b:JSON.stringify(b)}),e);
+test('a good plan',async()=>{const r=await post(env(good));assert.equal(r.status,200);assert.equal(r.headers.get('access-control-allow-origin'),S);assert.deepEqual((await r.json()).plan,PLAN)});
+test('strangers are refused and cost nothing',async()=>{let n=0;const e=env(async()=>{n++;return good()});assert.equal((await post(e,undefined,{Origin:'https://evil.example'})).status,403);assert.equal((await app.fetch(new Request('https://x.dev/trip',{method:'POST',body:'{}'}),e)).status,403);assert.equal(n,0)});
+test('bad and huge requests',async()=>{const e=env(good);assert.equal((await post(e,'nope')).status,400);assert.equal((await post(e,{})).status,400);assert.equal((await post(e,{said:['x'.repeat(20000)]})).status,413);assert.equal((await post(e,'null')).status,400)});
+test('daily limits',async()=>{const e=env(good);const s=[];for(let i=0;i<4;i++)s.push((await post(e)).status);assert.deepEqual(s,[200,200,200,429]);const t=[];for(let i=0;i<3;i++)t.push((await post(e,undefined,{'CF-Connecting-IP':'2.2.2.'+i})).status);assert.deepEqual(t,[200,200,429]);assert.ok(!JSON.stringify(e.DB.raw.prepare('select * from uses').all()).includes('1.1.1.1'))});
+test('second model steps in',async()=>{const m=[];const r=await post(env(async x=>{m.push(x);if(m.length===1)throw Error('busy');return{response:'```json\n'+JSON.stringify(PLAN)+'\n```'}}));assert.equal(r.status,200);assert.equal(m.length,2)});
+test('nothing readable, or no database',async()=>{assert.equal((await post(env(async()=>({response:'sorry'})))).status,503);let n=0;assert.equal((await post(env(async()=>n++,{DB:{exec(){throw Error('x')}}}))).status,503);assert.equal(n,0)});
+test('reading answers',()=>{assert.ok(read({response:PLAN}));assert.ok(read({choices:[{message:{content:'<think>{a}</think>'+JSON.stringify(PLAN).replace(']}',',]}')}}]}));assert.ok(read({output:[{type:'reasoning'},{type:'message',content:[{text:JSON.stringify(PLAN)}]}]}));assert.equal(read({}),null);assert.equal(read(null),null);assert.equal(read({response:'{"title":"x"}'}),null);assert.ok(read({response:'{"no":"We can not"}'}))});
+test('preflight',async()=>{assert.equal((await app.fetch(new Request('https://x.dev/trip',{method:'OPTIONS',headers:{Origin:S}}),env(good))).status,204)});

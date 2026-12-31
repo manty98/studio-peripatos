@@ -1,0 +1,16 @@
+{
+  "name": "studio-peripatos-ai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {"deploy": "wrangler deploy", "dev": "wrangler dev", "test": "node --test"},
+  "devDependencies": {"wrangler": "^4.177.0"},
+  "cloudflare": {
+    "bindings": {
+      "DB": {"description": "Counts how many plans each visitor made today. Keep the name as it is."},
+      "SITES": {"description": "The website that may use the AI. Keep it as it is."},
+      "PER_PERSON": {"description": "Plans one visitor may ask for in a day."},
+      "PER_DAY": {"description": "Plans for everybody together in a day, to stay inside the free allowance."}
+    }
+  }
+}
