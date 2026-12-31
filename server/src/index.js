@@ -113,7 +113,7 @@ async function admin(req, env, desk, what, url, say) {
     const raw = await req.text(); if (raw.length > 16000) return say({error: 'too_long'}, 413);
     let b; try { b = JSON.parse(raw) } catch { b = null } if (!b || typeof b !== 'object') return say({error: 'bad_request'}, 400);
     if (what === 'setup' || what === 'login') {
-      const me = await who(req), pass = cut(b.pass, 200), r = what === 'setup' ? await desk.setup(me, cut(b.code, 80), pass) : await desk.login(me, pass);
+      const me = await who(req), pass = cut(b.pass, 200), r = what === 'setup' ? await desk.setup(me, cut(b.code, 80), pass) : await desk.login(me, pass, cut(b.email, 120).trim().toLowerCase());
       return r.token ? say({ok: true}, 200, set(r.token, 2592000)) : say(r, r.error === 'wait' ? 429 : 403);
     }
     if (what === 'google') { const g = await google(b.credential, await desk.client()), r = !g ? {error: 'google'} : g.sure ? await desk.known(g.email, g.name) : {error: 'notteam'}; return r.token ? say({ok: true}, 200, set(r.token, 2592000)) : say(r, 403) }

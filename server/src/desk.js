@@ -49,6 +49,8 @@ export class Counter extends DurableObject {
     if (!this.one("SELECT name FROM pragma_table_info('people') WHERE name = 'checked'")) this.sql.exec('ALTER TABLE people ADD COLUMN checked INTEGER NOT NULL DEFAULT 0');
     for (const c of ['no', 'trip']) if (!this.one("SELECT name FROM pragma_table_info('people') WHERE name = ?", c)) this.sql.exec(`ALTER TABLE people ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
     if (!this.one("SELECT name FROM pragma_table_info('sessions') WHERE name = 'email'")) this.sql.exec("ALTER TABLE sessions ADD COLUMN email TEXT NOT NULL DEFAULT ''");
+    if (!this.one("SELECT name FROM pragma_table_info('sessions') WHERE name = 'who'")) this.sql.exec("ALTER TABLE sessions ADD COLUMN who TEXT NOT NULL DEFAULT ''");
+    if (!this.one("SELECT name FROM pragma_table_info('sessions') WHERE name = 'seen'")) this.sql.exec('ALTER TABLE sessions ADD COLUMN seen INTEGER NOT NULL DEFAULT 0');
     if (!this.one("SELECT name FROM pragma_table_info('plans') WHERE name = 'no'")) this.sql.exec("ALTER TABLE plans ADD COLUMN no TEXT NOT NULL DEFAULT ''");
     if (!this.one("SELECT name FROM pragma_table_info('logins') WHERE name = 'link'")) this.sql.exec("ALTER TABLE logins ADD COLUMN link TEXT NOT NULL DEFAULT ''");
     if (this.get('door') !== '1') { this.put('closed', 'all'); this.put('door', '1') } // 1 January 2027: the whole site went behind the door
@@ -183,7 +185,7 @@ export class Counter extends DurableObject {
   emails() { return [...new Set([OWNER, ...this.get('emails').split(',').filter(Boolean)])] }
   client() { return this.get('google') }
   // email comes from google.js, which has checked it
-  async known(email, name, link = '') { if (!this.ready() || !this.emails().includes(email)) { this.log('away', email, name, link); return {error: 'notteam'} } this.log('desk', email, name, link); return {token: await this.open(email)} }
+  async known(email, name, link = '') { if (!this.ready() || !this.emails().includes(email)) { this.log('away', email, name, link); return {error: 'notteam'} } this.log('desk', email, name, link); return {token: await this.open(email, email)} }
   isteam(email) { return this.emails().includes(email) }
   door(who, email) { return this.room(who, 'door', 60, 8000) && this.emails().includes(email.toLowerCase()) }
   ready() { return !!this.get('pass') && this.get('code') === SETUP }
@@ -192,8 +194,13 @@ export class Counter extends DurableObject {
     if (!token) return ''; const r = this.one('SELECT until, email FROM sessions WHERE id = ?', await sha(token)); if (!r || r.until <= Date.now()) return '';
     return !r.email || r.email === OWNER ? 'owner' : this.emails().includes(r.email) ? 'admin' : '';
   }
+  // an admin who comes back while still logged in is written down too, once for each sitting
+  async back(token) {
+    const id = await sha(token), r = this.one('SELECT email, who, seen FROM sessions WHERE id = ?', id), now = Date.now(); if (!r) return;
+    if (now - r.seen > 30 * 6e4) this.log(r.email ? 'desk' : 'key', r.email || r.who); this.sql.exec('UPDATE sessions SET seen = ? WHERE id = ?', now, id);
+  }
   async team(token) { return !!await this.role(token) }
-  async open(email = '') { const t = random(), now = Date.now(); this.sql.exec('DELETE FROM sessions WHERE until < ?', now); this.sql.exec('INSERT INTO sessions (id, until, email) VALUES (?, ?, ?)', await sha(t), now + MONTH, email); return t }
+  async open(email = '', who = '') { const t = random(), now = Date.now(); this.sql.exec('DELETE FROM sessions WHERE until < ?', now); this.sql.exec('INSERT INTO sessions (id, until, email, who, seen) VALUES (?, ?, ?, ?, ?)', await sha(t), now + MONTH, email, who, now); return t }
   // six wrong guesses and that address waits fifteen minutes; six hundred from anywhere and everybody does
   blocked(who) { const s = 'try ' + Math.floor(Date.now() / WAIT); return this.has(s, who) >= TRIES || this.has(s, 'any') >= 600 }
   wrong(who) { const s = 'try ' + Math.floor(Date.now() / WAIT); this.sql.exec("DELETE FROM uses WHERE day LIKE 'try %' AND day <> ?", s); for (const w of [who, 'any']) this.sql.exec('INSERT INTO uses (day, who, n) VALUES (?, ?, 1) ON CONFLICT (day, who) DO UPDATE SET n = n + 1', s, w) }
@@ -206,19 +213,20 @@ export class Counter extends DurableObject {
     if (this.ready()) return {error: 'done'};
     this.sql.exec('DELETE FROM sessions'); this.put('salt', salt); this.put('pass', h); this.put('code', SETUP); return {token: await this.open()};
   }
-  async login(who, pass) {
+  async login(who, pass, email = '') {
     if (!this.ready()) return {error: 'setup'};
     if (this.blocked(who)) return {error: 'wait'};
     this.wrong(who); // counted before the slow part, so guesses sent together cannot slip through
-    if (!same(await slow(pass, this.get('salt')), this.get('pass'))) { this.log('wrong'); return {error: 'pass'} }
-    this.log('desk');
-    this.sql.exec("DELETE FROM uses WHERE day LIKE 'try %' AND who = ?", who); return {token: await this.open()};
+    if (!same(await slow(pass, this.get('salt')), this.get('pass'))) { this.log('wrong', /^[^\s@]+@[^\s@]+$/.test(email) ? email : ''); return {error: 'pass'} }
+    if (!this.emails().includes(email)) return {error: 'whoareyou'}; // the password is right, so say it, but we want a name in the log
+    this.log('key', email);
+    this.sql.exec("DELETE FROM uses WHERE day LIKE 'try %' AND who = ?", who); return {token: await this.open('', email)};
   }
   async logout(token, everywhere) { if (everywhere && await this.role(token) === 'owner') this.sql.exec('DELETE FROM sessions'); else this.sql.exec('DELETE FROM sessions WHERE id = ?', await sha(token)) }
 
   // ---- what the desk shows and changes. Every one checks the login first ----
   async see(token, defaults) {
-    const role = await this.role(token); if (!role) return null; this.tie(); const d = day(), from = day(Date.now() - 29 * 864e5);
+    const role = await this.role(token); if (!role) return null; await this.back(token); this.tie(); const d = day(), from = day(Date.now() - 29 * 864e5);
     const seen = Object.fromEntries(this.all('SELECT email, at FROM visits').map(v => [v.email, v.at])), last = Object.fromEntries(this.all("SELECT email, MAX(at) at FROM logins WHERE what = 'in' GROUP BY email").map(v => [v.email, v.at]));
     const testers = await Promise.all([...new Set([...this.testers(), ...this.emails()])].map(async e => ({email: e, last: last[e] || 0, seen: seen[e] || 0, ai: this.has(d, 't ' + (await sha(d + e)).slice(0, 24))})));
     return {
@@ -231,7 +239,7 @@ export class Counter extends DurableObject {
       trips: this.all('SELECT skill, place, SUM(n) n, SUM(CASE WHEN ai = 1 THEN n ELSE 0 END) ai FROM trips WHERE day >= ? GROUP BY skill, place ORDER BY n DESC LIMIT 100', from),
       days: this.all('SELECT day, SUM(n) n, SUM(CASE WHEN ai = 1 THEN n ELSE 0 END) ai FROM trips WHERE day >= ? GROUP BY day ORDER BY day', from),
       today: {everyone: this.has(d, 'everyone'), team: this.has(d, 'team')}, settings: {...this.limits(defaults), google: this.client(), closed: this.level(), testers: this.testers()}, families: FAMILIES,
-      role, admins: this.emails().map(e => ({email: e, owner: e === OWNER, name: this.one("SELECT name FROM logins WHERE email = ? AND name <> '' ORDER BY id DESC LIMIT 1", e)?.name || '', last: this.one("SELECT MAX(at) at FROM logins WHERE email = ? AND what = 'desk'", e)?.at || 0}))
+      role, admins: this.emails().map(e => ({email: e, owner: e === OWNER, name: this.one("SELECT name FROM logins WHERE email = ? AND name <> '' ORDER BY id DESC LIMIT 1", e)?.name || '', last: this.one("SELECT MAX(at) at FROM logins WHERE email = ? AND what IN ('desk', 'key')", e)?.at || 0}))
     };
   }
   async change(token, b) {

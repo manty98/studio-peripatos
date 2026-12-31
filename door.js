@@ -14,7 +14,7 @@
   // the door itself
   const say=t=>$('ge').textContent=t,done=to=>{$('gask').hidden=true;$('gh').textContent='You have asked.';$('gp').textContent=`We will write to ${to} when you can come in. Then come back here and log in with Google.`;$('gh').focus()};
   $('gask').hidden=false;$('gwait').hidden=true;
-  $('gf').onsubmit=async e=>{e.preventDefault();const n=$('gn').value.trim(),m=$('gm').value.trim(),b=$('gs');say('');if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(m)){say('That email looks incomplete. Check it once more.');$('gm').focus();return}b.disabled=true;b.textContent='Asking';if(await SEND.door(m)){location.href=SEND.desk;return}const sent=await SEND.person({kind:'tester',name:n,contact:m,title:''});b.disabled=false;b.textContent='Ask for access';sent?done(m):say('That did not go through. Try again in a minute.')};
+  $('gf').onsubmit=async e=>{e.preventDefault();const n=$('gn').value.trim(),m=$('gm').value.trim(),b=$('gs');say('');if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(m)){say('That email looks incomplete. Check it once more.');$('gm').focus();return}b.disabled=true;b.textContent='Asking';if(await SEND.door(m)){location.href=SEND.desk+'#'+encodeURIComponent(m);return}const sent=await SEND.person({kind:'tester',name:n,contact:m,title:''});b.disabled=false;b.textContent='Ask for access';sent?done(m):say('That did not go through. Try again in a minute.')};
   $('gm').oninput=()=>say('');
   if(!g.id)return;
   try{if(!self.google?.accounts)await new Promise((y,n)=>{const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=y;s.onerror=n;document.head.append(s)});
