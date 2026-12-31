@@ -47,6 +47,7 @@ export class Counter extends DurableObject {
     for (const c of ['source', 'why', 'note']) if (!this.one("SELECT name FROM pragma_table_info('skills') WHERE name = ?", c)) this.sql.exec(`ALTER TABLE skills ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
     if (!this.one("SELECT name FROM pragma_table_info('people') WHERE name = 'checked'")) this.sql.exec('ALTER TABLE people ADD COLUMN checked INTEGER NOT NULL DEFAULT 0');
     for (const c of ['no', 'trip']) if (!this.one("SELECT name FROM pragma_table_info('people') WHERE name = ?", c)) this.sql.exec(`ALTER TABLE people ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
+    if (!this.one("SELECT name FROM pragma_table_info('plans') WHERE name = 'no'")) this.sql.exec("ALTER TABLE plans ADD COLUMN no TEXT NOT NULL DEFAULT ''");
     if (!this.one("SELECT name FROM pragma_table_info('logins') WHERE name = 'link'")) this.sql.exec("ALTER TABLE logins ADD COLUMN link TEXT NOT NULL DEFAULT ''");
     if (this.get('door') !== '1') { this.put('closed', 'all'); this.put('door', '1') } // 1 January 2027: the whole site went behind the door
     if (this.get('found') !== '1') { const t = Date.now(); for (const [n, p, f, w] of FOUND) { const india = /, India$/.test(p); this.sql.exec("INSERT OR IGNORE INTO skills (key, name, place, first, last, family, home, abroad, source, why) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'found', ?)", tidy(n), n, p, t, t, f, india ? p : '', india ? '' : p, w) } this.put('found', '1') }
