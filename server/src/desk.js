@@ -87,7 +87,7 @@ export class Counter extends DurableObject {
   // every tester has one link, and the link goes when the tester goes
   tie() {
     const t = this.testers(), A = 'abcdefghjkmnpqrstuvwxyz23456789', have = this.all('SELECT code, email FROM links');
-    for (const l of have) if (!t.includes(l.email)) { this.sql.exec('DELETE FROM links WHERE code = ?', l.code); this.sql.exec("UPDATE logins SET link = '' WHERE link = ?", l.code) }
+    for (const l of have) if (!t.includes(l.email)) { this.sql.exec('DELETE FROM links WHERE code = ?', l.code); this.sql.exec("UPDATE logins SET link = 'gone' WHERE link = ?", l.code) }
     for (const e of t) if (!have.some(l => l.email === e)) this.sql.exec('INSERT INTO links (code, name, email, made) VALUES (?, ?, ?, ?)', [...crypto.getRandomValues(new Uint8Array(10))].map(x => A[x % A.length]).join(''), '', e, Date.now());
   }
   holder(code) { const l = this.one('SELECT name, email FROM links WHERE code = ?', code); return l ? l.name || l.email : '' }
@@ -183,7 +183,7 @@ export class Counter extends DurableObject {
   emails() { return [...new Set([OWNER, ...this.get('emails').split(',').filter(Boolean)])] }
   client() { return this.get('google') }
   // email comes from google.js, which has checked it
-  async known(email, name) { if (!this.ready() || !this.emails().includes(email)) { this.log('away', email, name); return {error: 'notteam'} } this.log('desk', email, name); return {token: await this.open(email)} }
+  async known(email, name, link = '') { if (!this.ready() || !this.emails().includes(email)) { this.log('away', email, name, link); return {error: 'notteam'} } this.log('desk', email, name, link); return {token: await this.open(email)} }
   isteam(email) { return this.emails().includes(email) }
   door(who, email) { return this.room(who, 'door', 60, 8000) && this.emails().includes(email.toLowerCase()) }
   ready() { return !!this.get('pass') && this.get('code') === SETUP }
