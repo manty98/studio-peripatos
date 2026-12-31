@@ -174,7 +174,7 @@
 
   // ---- questions: the skill's own scene behind the walker ----
   const GA=el('div');GA.id='gart';GA.setAttribute('aria-hidden','true');const gi=new Image;gi.alt='';GA.append(gi);document.querySelector('.gl').prepend(GA);const WH={};keys.forEach(k=>CATS[k].g.forEach(([,f])=>inFam(f).forEach(x=>WH[nm(x[0])]??=k)));{const FM={};keys.forEach(k=>CATS[k].g.forEach(([,f])=>FM[f]??=k));DICT.items.forEach(x=>{const k=FM[x.f2||x.f];if(k)WH[nm(x.n)]??=k})}
-  self.CATOF=(n,k)=>WH[nm(n)]||(typeof k==='string'&&(k[0]==='c'?'taste':k[0]==='l'?'mind':'move'))||'inspire';
+  const FC={};keys.forEach(k=>CATS[k].g.forEach(([,f])=>FC[f]??=k));self.CATOF=(n,k)=>WH[nm(n)]||(typeof k==='string'&&(k[0]==='c'?'taste':k[0]==='l'?'mind':k[0]==='g'?WH[nm(DICT.groups[+k.slice(2)]?.o[0]||'')]||'move':k[0]==='p'?WH[nm(k.slice(2).split('|')[0])]||'move':k[0]==='m'?FC[self.MADEF]||(/food|cook/i.test(n)?'taste':'move'):'move'))||'inspire';
   self.GART=(c,n)=>{if(!mq.matches)return;const t=typeof c.k==='string'?c.k[0]+c.k[1]:'',k=c.k==null?'':WH[nm(n)]||(t==='c:'?'taste':t==='l:'?'mind':''),s=k?CATS[k]:{img:'how',x:'75%'};if(gi.dataset.s!==s.img){gi.dataset.s=s.img;gi.src=s.img+'.svg';gi.style.setProperty('--x',s.x)}self.planAt=k;if(location.hash==='#plan')document.body.dataset.at=k||'plan'};
   self.homeAt=()=>mq.matches&&at>0&&S[at].k;self.VIEW=v=>{if(v!=='glide'&&v!=='busy')self.planAt='';if(mq.matches&&v!=='glide'&&v!=='busy'&&location.hash==='#plan')document.body.dataset.at='plan'};
   {let h=0;new ResizeObserver(()=>{const n=GA.offsetHeight,d=n-h;if(h&&n&&!calm.matches&&Math.abs(d)>2)[gi,$('gline')].forEach(e=>e.animate({transform:[`translateY(${-d}px)`,'none']},{duration:420,easing:'cubic-bezier(.16,1,.3,1)'}));h=n}).observe(GA)}
@@ -1213,7 +1213,7 @@ Attar making=pm|An old distillery and its copper stills`.split('\n').forEach(l=>
   const cap=s=>s[0].toUpperCase()+s.slice(1),low=s=>/^(Wat|Khan|Boudh|Kapal|Kalamb|Golden|Lalbagh|Humayun|Mullay)/.test(s)?s:s,city=p=>(p||'').split(',')[0].trim();
   const icons=(p,own)=>T[p]||T[city(p)]||(own?.length?[own[0],own[1]||''].filter(Boolean):[]);
   const muay=p=>/Bangkok|^Thailand/.test(p)?'Fight night at Rajadamnern or Lumpinee, the two great stadiums in Bangkok':/Chiang Mai/.test(p)?'Fight night at a Chiang Mai stadium, such as Thapae':/Phuket/.test(p)?'Fight night at a Phuket stadium, such as Patong':/Thailand|Koh/.test(p)?'Fight night at the nearest Muay Thai stadium':'A night of real fights, sitting close enough to hear the kicks';
-  const skill=(n,k,cat,p)=>{if(n==='Muay Thai')return['eve',muay(p)];const x=DICT.items.find(i=>i.n===n),f=x?.f||x?.f2;if(f==='inspire'||cat==='inspire'||cat==='meet')return null;return K[n]||K[n.replace(/^The /,'')]||F[/^c:/.test(k)?'food':/^l:/.test(k)?'language':f]||F[CF[cat]]||null};
+  const skill=(n,k,cat,p)=>{if(n==='Muay Thai')return['eve',muay(p)];const x=DICT.items.find(i=>i.n===n),f=x?.f||x?.f2;if(f==='inspire'||cat==='inspire'||cat==='meet')return null;return K[n]||K[n.replace(/^The /,'')]||F[/^c:/.test(k)||/^m:Family cooking/.test(k)?'food':/^l:/.test(k)?'language':f]||F[CF[cat]]||null};
   const WH={am:'Morning',pm:'Afternoon',eve:'Evening',day:'All day'},slot=t=>/sunrise|early/i.test(t)?'am':/at night|at dusk|in the evening|at sunset$/i.test(t)?(/at sunset$/i.test(t)?'pm':'eve'):'pm';
   let list=[],away=false,end='';
   // L: the days with travel already in them. x: {place, skill, key, cat, home, own, conf}
