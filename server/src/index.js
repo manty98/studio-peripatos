@@ -79,7 +79,7 @@ export default {
 function page() {
   const n = crypto.randomUUID().replace(/-/g, '');
   return new Response(PAGE.replaceAll('__NONCE__', n), {headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
-    'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${n}' https://accounts.google.com/gsi/client; style-src 'nonce-${n}' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; font-src 'self'; img-src 'self' data:; connect-src 'self' https://accounts.google.com/gsi/; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`}});
+    'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${n}' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; font-src 'self'; img-src 'self' data:; connect-src 'self' https://accounts.google.com/gsi/; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`}});
 }
 async function admin(req, env, desk, what, url, say) {
   const token = cookie(req), set = (t, age) => ({'Set-Cookie': `__Host-desk=${t}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}`});
