@@ -7,7 +7,7 @@ map:['World map of places to learn a skill','See where in the world people reall
 how:['How a trip works','Say what you want to learn, get a day-by-day plan, find a teacher and go. How a skill trip works, step by step, and what you can do on your own for free.'],
 help:['Help with planning a skill trip','Planning is free. If you get stuck, ask a person to check your plan or plan the whole trip. See what each kind of help includes and what it costs.'],
 teach:['Teach travellers your craft','Do you cook, fight, make, dance or grow something well? Tell us what you teach and where, and meet beginners who travel to learn it.'],
-about:['About','Named after the walks where Aristotle taught. Studio Peripatos helps people travel to learn a skill, instead of only going to see a place.'],
+about:['About','The best thing to bring home from a trip is something you can do. What Studio Peripatos believes, where the name comes from, and who is behind it.'],
 contact:['Write to us','Ask about a trip, a skill or teaching with us. Write to Studio Peripatos.'],
 plan:['Build a trip to learn a skill, free','Type a skill, a place or a dream. Get a day-by-day trip with the best months, flight times and what to arrange before you leave.'],
 'muay-thai':['Learn Muay Thai in Thailand: a beginner\'s trip','What training is like, what a week holds and how to start at home. Try the eight limbs, then build a free Muay Thai trip to Thailand.'],

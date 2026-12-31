@@ -290,7 +290,7 @@
   // put a story on the page, or change the one that is there
   self.TELL=(host,k)=>{const i=all.findIndex(s=>s.host===host);if(i>=0)all.splice(i,1);host.hidden=!k;if(k){const s=STORY.mount(host,k);host.classList.toggle('flat',!!flat);all.push(s)}else host.replaceChildren();words();ask()};
   const prog=document.createElement('div');prog.id='prog';prog.setAttribute('aria-hidden','true');prog.hidden=true;document.body.append(prog);
-  const LONG=()=>conv.offsetHeight?conv:[...document.querySelectorAll('[data-page=feat],[data-page=muay-thai],[data-page=cooking],[data-page=wine]')].find(e=>!e.hidden)||null;
+  const LONG=()=>conv.offsetHeight?conv:[...document.querySelectorAll('[data-page=feat],[data-page=muay-thai],[data-page=cooking],[data-page=wine],[data-page=about]')].find(e=>!e.hidden)||null;
   let q=0,flat=null;
   const mode=()=>{const f=STILL.on||innerHeight<470;if(f===flat)return;flat=f;all.forEach(s=>s.host.classList.toggle('flat',f));if(f){document.querySelectorAll('.rv').forEach(open3);$('artb').style.transform='';document.querySelectorAll('.hero .scene').forEach(i=>i.style.translate='')}};
   const run=()=>{q=0;const P=LONG();prog.hidden=!P;if(!P)return;const H=innerHeight,c=P.getBoundingClientRect(),R=flat?[]:all.map(s=>[s,s.host.offsetHeight?s.host.getBoundingClientRect():null]);let more=0;
