@@ -69,6 +69,8 @@ The team's private page is https://studio-peripatos.studioperipatos.workers.dev/
 
 `real.js` stops trips that cannot happen (no snow, no sea, no desert, no alcohol, too few days) and moves them to the nearest real place, and says so. It also holds the ordinary holidays, such as a beach, a honeymoon or penguins. The AI gets the same rules in `server/src/rules.js`.
 
+`STOP` and `CARE` in `real.js` are the countries we leave out and the ones that carry a travel warning. They were checked on 2 January 2027. Look again every month, and change `rules.js` too.
+
 ## Gifts
 
 A consultation can be given to somebody as a gift. Make the page at /admin, People, Gifts. The link (/gift/ and a name) opens the whole website for that person, on up to six devices. `server/src/gift.html` is the gift page, `gift.js` changes the website for them: a Gift button in the header, and the gift wherever paid help would be offered. Names live only in the database, never in this repository.

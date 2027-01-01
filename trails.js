@@ -145,7 +145,7 @@ const S=`@The port that disappeared|Kochi, Kerala;Thrissur, Kerala|Weaving|sea|b
 @A village where your name is a song|Shillong, Meghalaya|Bamboo craft|forest|green|with the Khasi hills
 ?In Kongthong a mother makes up a tune for her child, and that tune is the name. In the same hills, people grow bridges out of living roots. It takes a lifetime to finish one.
 1 The forest you take nothing from.|Mawphlang sacred grove with a local guide. Not one leaf goes out.|Shillong: the big market at Iewduh, uphill all the way.|Keep your pockets empty
-1 The bridges.|The steps down to Nongriat, about three thousand of them. Start early.|The double root bridge. Stay the night, because you also have to climb back.|See which roots are old
+1 The bridges.|The steps down to Nongriat, about three and a half thousand of them. Take a local guide and start early.|The double root bridge. Stay the night, because you also have to climb back.|See which roots are old
 3 Back up, slowly.|Climb before the heat.|Food, feet up, nothing else.|Walk steady, not fast
 2 The singing village.|Kongthong. Stay with a family.|Ask, politely, to hear a few names across the valley.|Answer to a tune
 2 Bamboo.|Split it, shave it, weave it.|Make a basket that is not round. Nobody's first one is.|Split bamboo straight
@@ -263,7 +263,7 @@ const S=`@The port that disappeared|Kochi, Kerala;Thrissur, Kerala|Weaving|sea|b
 ?There is a temple with twelve hundred small stone people, and every one is laughing, asleep or holding a cup. Ordinary people carved them. Almost nobody goes that far up the road.
 1 Twelve hundred faces.|Otagi Nenbutsu-ji, at the top of Arashiyama. Find the one with the camera.|Walk down through the moss at Gio-ji.|Find your own face
 1 Gold in the cracks.|A kintsugi lesson: break nothing, mend what is broken.|Fill, wait, sand.|Fit two edges so a nail cannot feel it
-2 The potter's own house.|Kawai Kanjiro's house, with his kiln still in the garden. Shut on Mondays.|Finish your bowl: the gold goes on last.|Lay gold in one breath
+2 The potter's own house.|Kawai Kanjiro's house, with his kiln still in the garden. Shut on Mondays, and for a while in summer and winter.|Finish your bowl: the gold goes on last.|Lay gold in one breath
 3 The village with a temple in it.|Ohara by bus: gardens, pickles and hills.|A foot bath and no phone.|Look at one garden for ten minutes
 4 Grass roofs.|Miyama, a village of thatched houses, a long way north. Go for the whole day.|Talk to whoever is fixing a roof.|See why the roof is so steep
 *Keep the next cup you break|Practise doing one thing slowly|Learn to bow a little
@@ -409,7 +409,7 @@ const S=`@The port that disappeared|Kochi, Kerala;Thrissur, Kerala|Weaving|sea|b
 1 The loom.|Stand at it, both feet working.|Weave a small square with your own red.|Keep an edge straight
 2 Black clay.|San Bartolo Coyotepec: pots rubbed with a stone before firing, until they shine.|Rub one. Keep rubbing.|Shine clay with no glaze
 3 Animals that do not exist.|San Martin Tilcajete, carved copal wood with a thousand dots.|Paint dots. It is calming for an hour.|Keep dots the same size
-4 Water that turned to stone.|Hierve el Agua early. It looks like a frozen waterfall.|Mezcal, sipped, or hot chocolate beaten by hand.|Beat chocolate until it foams
+4 Water that turned to stone.|Hierve el Agua early, if it is open. It looks like a frozen waterfall. Two villages disagree about it, so ask the day before.|Mezcal, sipped, or hot chocolate beaten by hand.|Beat chocolate until it foams
 *Try onion skin and red cabbage as dye|Learn ten words of Spanish for colours|Save a white T-shirt
 !The weavers|Choose a family that uses real dyes|Ask to see the insect and the plants, and ask for two days.
 @Thread, salt and a bridge of grass|Cusco, Peru|Weaving|mountain|earth|in the villages above Cusco
