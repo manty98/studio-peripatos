@@ -2,7 +2,8 @@
 
 Travel to learn a skill, anywhere in the world. A plain website: no build step, no packages to install.
 
-Live address: https://manty98.github.io/studio-peripatos/
+Live address: https://findperipatos.online (until the full launch; connected in `wrangler.jsonc`, registered at GoDaddy until 1 January 2028)
+Also at: https://manty98.github.io/studio-peripatos/
 
 ## What is in here
 
@@ -38,7 +39,7 @@ Cloudflare is connected to this repository and updates itself on every push to `
 
 ## Google login
 
-Make a client ID in Google Cloud (Clients, Create client, Web application) with these JavaScript origins: `https://manty98.github.io` and `https://studio-peripatos.studioperipatos.workers.dev`. Paste it at the desk under Settings. The check is in `server/src/google.js`. There is no secret key to store.
+Make a client ID in Google Cloud (Clients, Create client, Web application) with these JavaScript origins: `https://findperipatos.online`, `https://manty98.github.io` and `https://studio-peripatos.studioperipatos.workers.dev`. Paste it at the desk under Settings. The check is in `server/src/google.js`. There is no secret key to store.
 
 ## Testers only
 
