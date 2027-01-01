@@ -197,7 +197,8 @@ export class Counter extends DurableObject {
   ready() { return !!this.get('pass') && this.get('code') === SETUP }
   // '' for nobody, 'owner' or 'admin'. A login made with the password has no email on it. An admin taken off the list is out at once
   async role(token) {
-    if (!token) return ''; const r = this.one('SELECT until, email FROM sessions WHERE id = ?', await sha(token)); if (!r || r.until <= Date.now()) return '';
+    if (!token) return ''; const r = this.one('SELECT until, email, who FROM sessions WHERE id = ?', await sha(token)); if (!r || r.until <= Date.now()) return '';
+    if (!r.email && !this.emails().includes(r.who)) return ''; // a password login with no name on it, or the name of somebody no longer on the list, is over
     return !r.email || r.email === OWNER ? 'owner' : this.emails().includes(r.email) ? 'admin' : '';
   }
   // an admin who comes back while still logged in is written down too, once for each sitting
@@ -217,7 +218,7 @@ export class Counter extends DurableObject {
     if (pass.length < 10) return {error: 'short'};
     const salt = random(), h = await slow(pass, salt);
     if (this.ready()) return {error: 'done'};
-    this.sql.exec('DELETE FROM sessions'); this.put('salt', salt); this.put('pass', h); this.put('code', SETUP); return {token: await this.open()};
+    this.sql.exec('DELETE FROM sessions'); this.put('salt', salt); this.put('pass', h); this.put('code', SETUP); return {token: await this.open('', OWNER)};
   }
   async login(who, pass, email = '') {
     if (!this.ready()) return {error: 'setup'};
