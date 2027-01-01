@@ -40,6 +40,8 @@ export class Counter extends DurableObject {
       'plans (id TEXT PRIMARY KEY, email TEXT NOT NULL, first INTEGER NOT NULL, at INTEGER NOT NULL, title TEXT NOT NULL, place TEXT NOT NULL, line TEXT NOT NULL, asked TEXT NOT NULL, changes INTEGER NOT NULL, ai INTEGER NOT NULL, saved INTEGER NOT NULL, test INTEGER NOT NULL, text TEXT NOT NULL, body TEXT NOT NULL, no TEXT NOT NULL)',
       // one invite link for each tester. devices: phones and laptops it was opened on
       'links (code TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, made INTEGER NOT NULL, opens INTEGER NOT NULL DEFAULT 0, devices INTEGER NOT NULL DEFAULT 0, last INTEGER NOT NULL DEFAULT 0)',
+      // a consultation given as a gift: one page for one person, at /gift/ and the slug
+      "gifts (slug TEXT PRIMARY KEY, name TEXT NOT NULL, first TEXT NOT NULL, sender TEXT NOT NULL, host TEXT NOT NULL, hello TEXT NOT NULL, made INTEGER NOT NULL, opens INTEGER NOT NULL DEFAULT 0, last INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL DEFAULT 0)",
       // numbers with nobody's name on them. picks: what happened to each skill. sittings: one line for each visit. gap: days since that device was last here, -1 for never
       'picks (day TEXT NOT NULL, what TEXT NOT NULL, cat TEXT NOT NULL, skill TEXT NOT NULL, place TEXT NOT NULL, country TEXT NOT NULL, city TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what, cat, skill, place, country, city))',
       'sittings (id TEXT PRIMARY KEY, day TEXT NOT NULL, country TEXT NOT NULL, source TEXT NOT NULL, phone INTEGER NOT NULL, gap INTEGER NOT NULL, secs INTEGER NOT NULL, skills INTEGER NOT NULL, trips INTEGER NOT NULL, changes INTEGER NOT NULL, got INTEGER NOT NULL, saved INTEGER NOT NULL, shared INTEGER NOT NULL, asked INTEGER NOT NULL)'
@@ -117,6 +119,15 @@ export class Counter extends DurableObject {
   }
   // a ceiling on everything else strangers can write: per visitor, and for everybody
   room(who, what, mine, all) { const d = day(), a = what + ' ' + who, b = what + ' all'; if (this.has(d, a) >= mine || this.has(d, b) >= all) return false; this.tick(d, a); this.tick(d, b); return true }
+
+  // ---- gifts ----
+  gift(slug) { return /^[a-z0-9-]{2,40}$/.test(slug) && this.one('SELECT slug, name, first, sender, host, hello FROM gifts WHERE slug = ?', slug) || null }
+  async giftopen(who, token, slug) { if (!this.gift(slug) || await this.team(token) || !this.room(who, 'giftopen', 30, 1000)) return false; this.sql.exec('UPDATE gifts SET opens = opens + 1, last = ? WHERE slug = ?', Date.now(), slug); return true }
+  async giftsent(who, token, slug, p) {
+    const g = this.gift(slug); if (!g) return 'gone'; if (!this.room(who, 'gift', 10, 200)) return 'limit'; const test = await this.team(token) ? 1 : 0;
+    this.sql.exec("INSERT INTO people (at, kind, name, contact, country, title, body, grade, score, device, test) VALUES (?, 'gift', ?, ?, '', ?, ?, '', 100, '', ?)", Date.now(), p.name, p.phone || p.email, 'from ' + g.sender, [p.phone && p.email && 'Email: ' + p.email, p.body].filter(Boolean).join('\n'), test);
+    if (!test) this.sql.exec('UPDATE gifts SET sent = ? WHERE slug = ?', Date.now(), slug); return '';
+  }
 
   // ---- what the website sends ----
   async person(who, token, p) {
@@ -237,6 +248,7 @@ export class Counter extends DurableObject {
     const seen = Object.fromEntries(this.all('SELECT email, at FROM visits').map(v => [v.email, v.at])), last = Object.fromEntries(this.all("SELECT email, MAX(at) at FROM logins WHERE what = 'in' GROUP BY email").map(v => [v.email, v.at]));
     const testers = await Promise.all([...new Set([...this.testers(), ...this.emails()])].map(async e => ({email: e, last: last[e] || 0, seen: seen[e] || 0, ai: this.has(d, 't ' + (await sha(d + e)).slice(0, 24))})));
     return {
+      gifts: this.all('SELECT * FROM gifts ORDER BY made DESC LIMIT 200'),
       // no name or email here on purpose: a trip gets a name only when its owner writes to us with it
       plans: this.all("SELECT id, at, title, place, line, asked, changes, ai, saved, test, no FROM plans ORDER BY at DESC LIMIT 300"),
       links: this.all('SELECT * FROM links ORDER BY made DESC LIMIT 300').map(l => ({...l, others: this.all("SELECT email, MAX(name) name, MAX(at) at, COUNT(*) n, SUM(what = 'in') inside FROM logins WHERE link = ? AND email <> '' AND email <> ? GROUP BY email ORDER BY at DESC LIMIT 30", l.code, l.email), self: l.email && this.one("SELECT COUNT(*) n FROM logins WHERE link = ? AND email = ? AND what = 'in'", l.code, l.email)?.n || 0})),
@@ -267,6 +279,12 @@ export class Counter extends DurableObject {
       if (b.do === 'addadmin') { if (!l.includes(email) && l.length >= 20) return {error: 'fulladmin'}; this.put('emails', [...new Set([...l, email])].join(',')) }
       else { this.put('emails', l.filter(x => x !== email).join(',')); this.sql.exec('DELETE FROM sessions WHERE email = ?', email); if (!this.testers().includes(email)) this.sql.exec('DELETE FROM passes WHERE email = ?', email) }
     }
+    else if (b.do === 'addgift') {
+      const one = (v, n) => s(v, n).replace(/\s+/g, ' '), name = one(b.name, 60), sender = one(b.sender, 40), first = name.split(' ')[0], slug = s(b.slug, 40).toLowerCase() || first.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      if (!name || !sender) return {error: 'giftname'}; if (!/^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$/.test(slug)) return {error: 'giftslug'}; if (this.gift(slug)) return {error: 'gifttaken'};
+      this.sql.exec('INSERT INTO gifts (slug, name, first, sender, host, hello, made) VALUES (?, ?, ?, ?, ?, ?, ?)', slug, name, first, sender, one(b.host, 40), one(b.hello, 40) || 'Happy birthday', Date.now()); return {ok: true, slug};
+    }
+    else if (b.do === 'dropgift') this.sql.exec('DELETE FROM gifts WHERE slug = ?', s(b.slug, 40));
     else if (b.do === 'droptester') { const email = s(b.email, 120).toLowerCase(); this.put('testers', this.testers().filter(x => x !== email).join(',')); this.sql.exec('DELETE FROM passes WHERE email = ?', email); this.tie() }
     else if (b.do === 'dropplan') this.sql.exec('DELETE FROM plans WHERE id = ?', s(b.id, 60));
     else if (b.do === 'dropmytests') this.sql.exec('DELETE FROM plans WHERE test = 1');

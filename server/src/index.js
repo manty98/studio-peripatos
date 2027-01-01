@@ -6,6 +6,7 @@ import {RULES} from './rules.js';
 import {Counter, day, sha} from './desk.js';
 import {google} from './google.js';
 import PAGE from './admin.html';
+import GIFT from './gift.html';
 export {Counter};
 
 // tried in this order; the second is used when the first is busy or answers with something we cannot read
@@ -26,12 +27,13 @@ export default {
     const head = {'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Origin', 'X-Content-Type-Options': 'nosniff', ...(ok ? {'Access-Control-Allow-Origin': from} : {})};
     const say = (o, status = 200, more = {}) => new Response(JSON.stringify(o), {status, headers: {...head, ...more}});
     if (path === '/admin') return page();
+    if (path.startsWith('/gift/') && req.method === 'GET') return gift(await desk.gift(path.slice(6).replace(/\/$/, '').toLowerCase()), url);
     if (path.startsWith('/api/admin/')) return admin(req, env, desk, path.slice(11), url, say);
     if (req.method === 'OPTIONS') return new Response(null, {status: ok ? 204 : 403, headers: {...head, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400'}});
     if (path === '/trip' && req.method === 'GET') return say({name: 'Studio Peripatos AI', ok: true});
     if (path === '/api/skills' && req.method === 'GET') return say(await desk.live(), 200, {'Cache-Control': 'public, max-age=300'});
     if (path === '/api/google' && req.method === 'GET') return say(await desk.gate(), 200, {'Cache-Control': 'public, max-age=30'});
-    if (req.method !== 'POST' || !['/trip', '/api/enter', '/api/google', '/api/person', '/api/skill', '/api/count', '/api/forget', '/api/door', '/api/plan', '/api/mine', '/api/unplan', '/api/visit', '/api/link'].includes(path)) return say({error: 'not_found'}, 404);
+    if (req.method !== 'POST' || !['/trip', '/api/enter', '/api/google', '/api/person', '/api/skill', '/api/count', '/api/forget', '/api/door', '/api/plan', '/api/mine', '/api/unplan', '/api/visit', '/api/link', '/api/gift'].includes(path)) return say({error: 'not_found'}, 404);
     if (!ok) return say({error: 'not_allowed'}, 403);
 
     const raw = await req.text();
@@ -46,6 +48,14 @@ export default {
       }
       if (path === '/api/link' && b.look) return say({hint: LINK.test(b.code) ? await desk.hint(b.code) : ''});
       if (path === '/api/link') return say({ok: LINK.test(b.code) && await desk.opened(me, token, b.code, b.fresh === true)});
+      // a gift page: first that it was opened, later what the person wishes for
+      if (path === '/api/gift') {
+        const slug = line(b.slug, 40); if (b.open) return say({ok: await desk.giftopen(me, token, slug)});
+        const email = line(b.email, 120), digits = line(b.phone, 30).replace(/\D/g, ''), phone = !digits ? '' : digits.length === 10 && /^[6-9]/.test(digits) ? '+91' + digits : '+' + digits.replace(/^00/, ''), name = line(b.name, 60);
+        if (!name || !email && !phone || email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || phone && !/^\+\d{8,15}$/.test(phone)) return say({error: 'bad_request'}, 400);
+        const list = (Array.isArray(b.answers) ? b.answers : []).slice(0, 14).filter(x => Array.isArray(x)).map(([q, a]) => [line(q, 60), cut(a, 900).trim()]).filter(([q, a]) => q && a);
+        const r = await desk.giftsent(me, token, slug, {name, email, phone, body: list.map(([q, a]) => q + ': ' + a).join('\n')}); return r ? say({error: r}, r === 'limit' ? 429 : 404) : say({ok: true});
+      }
       if (path === '/api/enter') return say({ok: await desk.enter(cut(b.key, 80))});
       if (path === '/api/google') {
         const g = await google(b.credential, await desk.client()), link = LINK.test(b.link) ? b.link : ''; if (!g) return say({error: 'google'}, 403);
@@ -101,6 +111,15 @@ function page() {
   const n = crypto.randomUUID().replace(/-/g, '');
   return new Response(PAGE.replaceAll('__NONCE__', n), {headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${n}' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; font-src 'self'; img-src 'self' data:; connect-src 'self' https://accounts.google.com/gsi/; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`}});
+}
+// ---- a gift: a page for one person, opened with its own link. The names come from the desk, never from the code ----
+const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+function gift(g, url) {
+  const n = crypto.randomUUID().replace(/-/g, ''), head = {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin',
+    'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${n}'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`};
+  const first = g ? g.first : '', meta = g ? `<title>${esc(`A little something for you, ${first}`)}</title><meta property="og:title" content="${esc(`A little something for you, ${first}`)}"><meta property="og:description" content="${esc(`${g.sender} has something special for you.`)}"><meta property="og:image" content="${url.origin}/gift-share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:type" content="website">` : '<title>Studio Peripatos</title>';
+  // a function as the second argument, so a $ in a name stays a $
+  return new Response(GIFT.replaceAll('__NONCE__', n).replace('<!--META-->', () => meta).replace('"__GIFT__"', () => JSON.stringify(g ? {slug: g.slug, full: g.name, first, from: g.sender, host: g.host, hello: g.hello} : null).replace(/[<>&\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))), {status: g ? 200 : 404, headers: head});
 }
 async function admin(req, env, desk, what, url, say) {
   const token = cookie(req), set = (t, age) => ({'Set-Cookie': `__Host-desk=${t}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}`});
