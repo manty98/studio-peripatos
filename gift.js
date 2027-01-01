@@ -19,6 +19,12 @@ if(self.GIFT){
   // stuck on one of the jobs: take the question along
   G.ask=t=>{try{const k='gift.'+G.slug,a=JSON.parse(localStorage.getItem(k))||{},n='I am stuck on: '+t;if(!(a.note||'').includes(n))a.note=[a.note,n].filter(Boolean).join('\n');localStorage.setItem(k,JSON.stringify(a))}catch{}go()};
   const me=document.querySelector('[data-page=me] .det');if(me){const d=el('section','in band gme');d.append(el('h2','',talk),el('p','lead',`Your gift from ${G.from}. Send the ideas you like, and ${G.host||'we'} will write to you.`),link('btn','Send my ideas'));me.before(d)}
-  // the first screen knows her name. A long name is left out, so the line never grows
-  if(G.first?.length<15){const p=document.querySelector('#deck .s0 .tx p'),l=document.querySelector('#homef label');if(p)p.textContent=`Welcome, ${G.first}. Pick a picture, or say it in your own words.`;if(l)l.textContent=`Welcome, ${G.first}. What do you want to be able to do?`}
+  // the first screen knows her name, and her trips once there are some. A long name is left out, so the line never grows
+  const nm=G.first?.length<15?', '+G.first:'',p=document.querySelector('#deck .s0 .tx p'),l=document.querySelector('#homef label'),ideas=document.querySelector('#homef .do a'),mine=el('a','txt gmine');mine.href='#me';mine.hidden=true;ideas?.after(mine);
+  G.back=n=>{const w=n===1?'your trip':`your ${n} trips`;
+    if(p){if(n){const a=el('a','','See '+w);a.href='#me';p.replaceChildren(`Welcome back${nm}. `,a,', or build another.')}else p.textContent=`Welcome${nm}. Pick a picture, or say it in your own words.`}
+    if(l)l.textContent=`Welcome${n?' back':''}${nm}. What do you want to be able to do?`;mine.hidden=!n;mine.textContent='See '+w;if(ideas)ideas.hidden=!!n;
+    if(localStorage.getItem('peripatos.gift'))try{localStorage.setItem('peripatos.gift',JSON.stringify({slug:G.slug,first:G.first,from:G.from,host:G.host,n}))}catch{}};
+  G.back(self.MYTRIPS?.()||0);
+  const none=document.querySelector('#men .lead');if(none)none.textContent='Nothing here yet. Every trip you build is kept here for you.';
 }

@@ -232,17 +232,20 @@
   // header button and the page of saved trips
   const acc=el('button');acc.id='acc';acc.type='button';acc.onclick=()=>user?location.hash='me':openAuth('');document.querySelector('.bar nav').append(acc);
   const li=el('li'),lb=el('button');lb.type='button';li.append(lb);lb.onclick=()=>{$('mores').close();user?location.hash='me':openAuth('')};document.querySelector('#mores .rows').prepend(li);
-  const paint=()=>{const f=user?.name.split(' ')[0]||'';acc.textContent=user?f[0].toUpperCase():'Log in';acc.classList.toggle('me',!!user);user?acc.setAttribute('aria-label','Your trips, '+f):acc.removeAttribute('aria-label');lb.textContent=user?'Your trips':'Log in';
+  const paint=()=>{self.GIFT?.back?.(trips.length);const f=user?.name.split(' ')[0]||'';acc.textContent=user?f[0].toUpperCase():'Log in';acc.classList.toggle('me',!!user);user?acc.setAttribute('aria-label','Your trips, '+f):acc.removeAttribute('aria-label');lb.textContent=user?'Your trips':'Log in';
     $('meh').textContent=user?`Your trips, ${f}`:'Your trips';$('men').hidden=!!trips.length;$('meg').replaceChildren(...trips.map(t=>{const l=el('li','tc'),i=new Image,a=el('button'),r=el('button','rm'),k=t.cat||'inspire';i.src=CATS[k].img+'.svg';i.alt='';i.style.setProperty('--x',CATS[k].x);a.type=r.type='button';a.append(el('strong','',t.now.title),el('span','',t.now.place+'. '+t.now.line));a.onclick=()=>{self.TRIPID=t.id||'';TRIP.open(t)};r.setAttribute('aria-label','Remove '+t.now.title);r.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>';r.onclick=()=>{const n=trips.indexOf(t);trips.splice(n,1);store();paint();const gone=setTimeout(()=>SEND.untrip(t.id),6000);toast('Trip removed','Undo',()=>{clearTimeout(gone);trips.splice(n,0,t);store();paint()})};l.append(i,a,r);return l}));
     if(user){$('mnm').textContent=user.name;const g=user.how==='Gift';$('mil').textContent=g?'Here with':user.how;$('mid').textContent=g?'A gift'+(self.GIFT?' from '+GIFT.from:''):user.id}$('mdq').textContent=''};
   $('mnc').onclick=()=>{const b=$('mnm'),i=el('input');i.value=user.name;i.maxLength=40;i.setAttribute('aria-label','Your name');i.autocomplete='given-name';b.replaceChildren(i);i.focus();const ok=()=>{if(!i.isConnected)return;user.name=i.value.trim()||user.name;store();paint()};i.onblur=ok;i.onkeydown=e=>{if(e.key==='Enter')ok()}};
   const leave=()=>{const pass=SEND.key();SEND.key('');if(pass)try{if(localStorage.getItem('peripatos.in')==='pass'){localStorage.removeItem('peripatos.in');setTimeout(()=>location.reload(),900)}}catch{}$('ln').value=$('lt').value='';db.me=null;user=null;trips=[];keep();paint();if(self.GIFT){try{localStorage.removeItem('peripatos.gift')}catch{}setTimeout(()=>location.replace('/for/'+GIFT.slug),900);return}location.hash='home'};
+  self.MYTRIPS=()=>trips.length;
   $('mout').onclick=()=>{leave();toast('You are logged out')};
   $('mdel').onclick=()=>{const q=$('mdq'),b=el('button','txt','Yes, delete it');b.type='button';b.onclick=async()=>{b.disabled=true;const ok=!SEND.on||await SEND.forget();b.disabled=false;if(!ok){q.replaceChildren('We could not reach our server, so nothing was deleted. Try again in a minute, or write to studioperipatos@gmail.com. ',b);return}delete db.users[user.id];db.last=null;leave();toast('Your account is deleted')};q.replaceChildren('This removes your account and every saved trip from this device, and what this device sent us. It cannot be undone. ',b)};
   // one trip is free on each device. Building or changing anything after that needs an account
   self.GATE=go=>{if(self.TESTING||user||!db.made)return false;openAuth('more',null,go);return true};
   const uid=()=>[...crypto.getRandomValues(new Uint8Array(12))].map(x=>x.toString(16).padStart(2,'0')).join(''),hold=()=>{const t=TRIP.get();return t?{...t,id:self.TRIPID=self.TRIPID||uid()}:null};
-  self.MADE=()=>{db.made++;if(TRIP.get()?.said.length===1)self.TRIPID=uid();const t=hold();if(t&&!user)db.last=copy(t);keep();if(t)setTimeout(()=>SEND.trip(t.id,t,false,TRIP.text(true)),50);
+  self.MADE=()=>{db.made++;if(TRIP.get()?.said.length===1)self.TRIPID=uid();const t=hold();if(t&&!user)db.last=copy(t);keep();if(t)setTimeout(()=>SEND.trip(t.id,t,user?.how==='Gift',TRIP.text(true)),50);
+    // a trip built with a gift is kept without asking, and a change replaces the older version
+    if(t&&user?.how==='Gift'){const n=trips.findIndex(x=>x.id===t.id);if(n<0)trips.unshift(copy(t));else trips[n]=copy(t);store();paint();if(n<0)setTimeout(()=>toast('Kept in your trips','See them',()=>location.hash='me'),1600)}
     // count the skill and the place, with no name, and put a skill we do not know in the team's queue
     if(t){self.TALLY?.('trips');if(t.said.length>1)self.TALLY?.('changes')}if(t&&t.said.length===1){const x=t.state.k==null?t.state.x:'';self.NOTE?.('built',t);if(x)SEND.skill(x,t.state.place)}};
   self.LEAD=()=>{if(!user)return;if(!$('ln').value)$('ln').value=user.name;if(!$('lt').value&&user.how!=='Gift')$('lt').value=user.id};
@@ -258,6 +261,8 @@
   // saved trips follow the person to another phone, once they are logged in with Google
   self.SYNC=()=>{if(!user||!SEND.key())return;const id=user.id;SEND.mine().then(l=>{if(!user||user.id!==id)return;const have=new Set(trips.map(t=>t.id)),k=new Set(trips.map(key));let n=0;for(const{id,trip}of l)if(!have.has(id)&&trip?.now?.days&&!k.has(key(trip))){trips.push({...trip,id});n++}
     const up=new Set(l.map(x=>x.id));trips.forEach(t=>{if(!t.id)t.id=uid();if(!up.has(t.id))SEND.trip(t.id,t,true,'')});store();if(n)paint()})};SYNC();
+  // the gift page sends somebody straight to one of their trips
+  try{const o=localStorage.getItem('peripatos.open');if(o){localStorage.removeItem('peripatos.open');const t=trips.find(x=>x.id===o);if(t)setTimeout(()=>{self.TRIPID=t.id;TRIP.open(t)},0);else if(user)location.hash='me'}}catch{}
   const guard=()=>{if(location.hash==='#me'&&!user){location.hash='home';setTimeout(()=>openAuth(''),350)}};addEventListener('hashchange',guard);guard();
 }
 { // The hook, the real to-do list and "I'm stuck". Add a skill here to switch it on for that trip.
