@@ -4,6 +4,8 @@
   "main": "server/src/index.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
+  // Our own address until the full launch. The workers.dev address keeps working beside it.
+  "routes": [{"pattern": "findperipatos.online", "custom_domain": true}],
   "observability": {"enabled": true},
   "assets": {"directory": ".", "not_found_handling": "404-page", "run_worker_first": ["/trip", "/api/*", "/admin", "/gift/*", "/for/*"]},
   "ai": {"binding": "AI"},
