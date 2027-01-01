@@ -42,8 +42,9 @@ export default {
       if (path === '/api/person') {
         const p = {kind: b.kind, name: line(b.name, 60), contact: line(b.contact, 120), country: line(b.country, 60), title: line(b.title, 160), body: cut(b.body, 4000).trim(), grade: /^[ABC]$/.test(b.grade) ? b.grade : '', score: Math.min(100, Math.max(0, Math.round(Number(b.score)) || 0)), device: line(b.device, 80), no: line(b.no, 30), trip: cut(b.trip, 8000).trim(), link: LINK.test(b.link) ? b.link : ''};
         if (!KINDS.includes(p.kind) || !/@|\d{5}/.test(p.contact.replace(/[ ()-]/g, ''))) return say({error: 'bad_request'}, 400);
-        return await desk.person(me, token, p) ? say({ok: true}) : say({error: 'limit'}, 429);
+        const r = await desk.person(me, token, p); return r ? say(r === 'in' ? {ok: true, in: true} : {ok: true}) : say({error: 'limit'}, 429);
       }
+      if (path === '/api/link' && b.look) return say({hint: LINK.test(b.code) ? await desk.hint(b.code) : ''});
       if (path === '/api/link') return say({ok: LINK.test(b.code) && await desk.opened(me, token, b.code, b.fresh === true)});
       if (path === '/api/enter') return say({ok: await desk.enter(cut(b.key, 80))});
       if (path === '/api/google') {

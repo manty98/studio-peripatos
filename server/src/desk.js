@@ -86,6 +86,8 @@ export class Counter extends DurableObject {
     if (what === 'in') this.sql.exec('INSERT INTO visits (email, at) VALUES (?, ?) ON CONFLICT (email) DO UPDATE SET at = excluded.at', email, Date.now());
   }
   away(who, email, name, link) { if (this.room(who, 'away', 10, 300)) this.log('away', email, name, link) }
+  // a request to be let in is done once that person is on the list
+  settle() { for (const p of this.all("SELECT id, contact FROM people WHERE kind = 'tester' AND status = 'new'")) if (this.allowed(String(p.contact).toLowerCase())) this.sql.exec("UPDATE people SET status = 'closed' WHERE id = ?", p.id) }
   // every tester has one link, and the link goes when the tester goes
   tie() {
     const t = this.testers(), A = 'abcdefghjkmnpqrstuvwxyz23456789', have = this.all('SELECT code, email FROM links');
@@ -93,6 +95,8 @@ export class Counter extends DurableObject {
     for (const e of t) if (!have.some(l => l.email === e)) this.sql.exec('INSERT INTO links (code, name, email, made) VALUES (?, ?, ?, ?)', [...crypto.getRandomValues(new Uint8Array(10))].map(x => A[x % A.length]).join(''), '', e, Date.now());
   }
   holder(code) { const l = this.one('SELECT name, email FROM links WHERE code = ?', code); return l ? l.name || l.email : '' }
+  // what the door may say to somebody holding an invite link: enough of the email to recognise your own, not enough to learn somebody else's
+  hint(code) { const e = this.one('SELECT email FROM links WHERE code = ?', code)?.email || '', [a, b] = e.split('@'); return b && this.allowed(e) ? a.slice(0, a.length > 4 ? 2 : 1) + '\u2022\u2022\u2022' + (a.length > 6 ? a.slice(-2) : '') + '@' + b : '' }
   async opened(who, token, code, fresh) {
     if (!this.holder(code) || await this.team(token) || !this.room(who, 'opened', 60, 3000)) return false;
     this.sql.exec('UPDATE links SET opens = opens + 1, devices = devices + ?, last = ? WHERE code = ?', fresh ? 1 : 0, Date.now(), code); return true;
@@ -116,6 +120,8 @@ export class Counter extends DurableObject {
 
   // ---- what the website sends ----
   async person(who, token, p) {
+    // somebody who is already let in, but filled in the form instead of logging in. Nothing to ask the team, so it is only noted in the log
+    if (p.kind === 'tester' && this.allowed(p.contact.toLowerCase())) { const e = p.contact.toLowerCase(); if (this.room(who, 'away', 10, 300)) this.log('ask', e, p.name, p.link && this.holder(p.link) ? p.link : ''); return this.one('SELECT email FROM links WHERE code = ?', p.link || '')?.email === e ? 'in' : true }
     if (p.kind === 'tester' && p.link && this.holder(p.link)) { p.body = 'Came with the invite link of ' + this.holder(p.link); if (this.room(who, 'away', 10, 300)) this.log('ask', p.contact.toLowerCase(), p.name, p.link) }
     if (!this.room(who, 'people', 40, 3000)) return false;
     if (p.kind === 'tester' && this.one("SELECT id FROM people WHERE kind = 'tester' AND contact = ? AND status = 'new'", p.contact)) return true;
@@ -234,7 +240,7 @@ export class Counter extends DurableObject {
       plans: this.all("SELECT id, at, title, place, line, asked, changes, ai, saved, test, no FROM plans ORDER BY at DESC LIMIT 300"),
       links: this.all('SELECT * FROM links ORDER BY made DESC LIMIT 300').map(l => ({...l, others: this.all("SELECT email, MAX(name) name, MAX(at) at, COUNT(*) n, SUM(what = 'in') inside FROM logins WHERE link = ? AND email <> '' AND email <> ? GROUP BY email ORDER BY at DESC LIMIT 30", l.code, l.email), self: l.email && this.one("SELECT COUNT(*) n FROM logins WHERE link = ? AND email = ? AND what = 'in'", l.code, l.email)?.n || 0})),
       logins: this.all('SELECT at, what, email, name, link FROM logins ORDER BY id DESC LIMIT 500'), testers,
-      people: this.all('SELECT id, at, kind, name, contact, country, title, body, grade, score, status, note, test, checked, no, trip FROM people ORDER BY id DESC LIMIT 500'),
+      people: (this.settle(), this.all('SELECT id, at, kind, name, contact, country, title, body, grade, score, status, note, test, checked, no, trip FROM people ORDER BY id DESC LIMIT 500')),
       skills: this.all('SELECT * FROM skills ORDER BY asked * 3 + seen DESC, last DESC, name LIMIT 2000').map(s => ({...s, words: JSON.parse(s.words || '[]')})),
       trips: this.all('SELECT skill, place, SUM(n) n, SUM(CASE WHEN ai = 1 THEN n ELSE 0 END) ai FROM trips WHERE day >= ? GROUP BY skill, place ORDER BY n DESC LIMIT 100', from),
       days: this.all('SELECT day, SUM(n) n, SUM(CASE WHEN ai = 1 THEN n ELSE 0 END) ai FROM trips WHERE day >= ? GROUP BY day ORDER BY day', from),
