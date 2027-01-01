@@ -22,7 +22,7 @@ const who = async req => (await sha(day() + '|' + (req.headers.get('CF-Connectin
 const KINDS = ['joined', 'trip', 'call', 'plan', 'course', 'letter', 'stuck', 'tester'];
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url), path = url.pathname, from = req.headers.get('Origin') || '', ok = sites(env).includes(from) || from === url.origin, desk = env.COUNTER.get(env.COUNTER.idFromName('all'));
     if (url.hostname.startsWith('www.') && req.method === 'GET') return Response.redirect(req.url.replace('//www.', '//'), 301);
     const front = path === '/' || path === '/index.html';
@@ -48,7 +48,8 @@ export default {
       if (path === '/api/person') {
         const p = {kind: b.kind, name: line(b.name, 60), contact: line(b.contact, 120), country: line(b.country, 60), title: line(b.title, 160), body: cut(b.body, 4000).trim(), grade: /^[ABC]$/.test(b.grade) ? b.grade : '', score: Math.min(100, Math.max(0, Math.round(Number(b.score)) || 0)), device: line(b.device, 80), no: line(b.no, 30), trip: cut(b.trip, 8000).trim(), link: LINK.test(b.link) ? b.link : ''};
         if (!KINDS.includes(p.kind) || !/@|\d{5}/.test(p.contact.replace(/[ ()-]/g, ''))) return say({error: 'bad_request'}, 400);
-        const r = await desk.person(me, token, p); return r ? say(r === 'in' ? {ok: true, in: true} : {ok: true}) : say({error: 'limit'}, 429);
+        const r = await desk.person(me, token, p); if (r === 'new' && WROTE[p.kind]) later(ctx, tell(env, desk, token, `${p.name || 'Somebody'} ${WROTE[p.kind]}`, p.title));
+        return r ? say(r === 'in' ? {ok: true, in: true} : {ok: true}) : say({error: 'limit'}, 429);
       }
       if (path === '/api/link' && b.look) return say({hint: LINK.test(b.code) ? await desk.hint(b.code) : ''});
       if (path === '/api/link') return say({ok: LINK.test(b.code) && await desk.opened(me, token, b.code, b.fresh === true)});
@@ -61,7 +62,8 @@ export default {
         const email = line(b.email, 120), tel = line(b.phone, 30), digits = tel.replace(/\D/g, ''), phone = !digits ? '' : tel[0] === '+' ? '+' + digits : digits.length === 10 && /^[6-9]/.test(digits) ? '+91' + digits : '+' + digits.replace(/^00/, ''), name = line(b.name, 60);
         if (!name || !email && !phone || email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || phone && !/^\+\d{8,15}$/.test(phone)) return say({error: 'bad_request'}, 400);
         const list = (Array.isArray(b.answers) ? b.answers : []).slice(0, 14).filter(x => Array.isArray(x)).map(([q, a]) => [line(q, 60), cut(a, 900).trim()]).filter(([q, a]) => q && a);
-        const r = await desk.giftsent(me, token, slug, {name, email, phone, key, device: line(b.device, 80), ideas: (Array.isArray(b.ideas) ? b.ideas : []).slice(0, 12).map(x => line(x, 60)), body: list.map(([q, a]) => q + ': ' + a).join('\n')}); return r ? say({error: r}, r === 'limit' ? 429 : 404) : say({ok: true});
+        const r = await desk.giftsent(me, token, slug, {name, email, phone, key, device: line(b.device, 80), ideas: (Array.isArray(b.ideas) ? b.ideas : []).slice(0, 12).map(x => line(x, 60)), body: list.map(([q, a]) => q + ': ' + a).join('\n')}); if (!r) later(ctx, tell(env, desk, token, `${name} is ready to talk about the gift from ${(await desk.gift(slug))?.sender || 'somebody'}`, 'Their ideas are waiting for you.'));
+        return r ? say({error: r}, r === 'limit' ? 429 : 404) : say({ok: true});
       }
       if (path === '/api/enter') return say({ok: await desk.enter(cut(b.key, 80))});
       if (path === '/api/google') {
@@ -128,6 +130,19 @@ function gift(g, url) {
   // a function as the second argument, so a $ in a name stays a $
   return new Response(GIFT.replaceAll('__NONCE__', n).replace('<!--META-->', () => meta).replace('"__GIFT__"', () => JSON.stringify(g ? {slug: g.slug, full: g.name, first, from: g.sender, host: g.host, hello: g.hello} : null).replace(/[<>&\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))), {status: g ? 200 : 404, headers: head});
 }
+// An email to the team when somebody writes in: who and what about, never their number, email or message. Those stay at the desk.
+// A failed alert never stops the person's message, which is already saved.
+const WROTE = {trip: 'wants a trip', call: 'asked for a call', plan: 'asked for a full plan', course: 'wants the course', letter: 'wrote to you', stuck: 'is stuck and asked for help', tester: 'wants to come in as a tester'};
+const later = (ctx, p) => ctx?.waitUntil ? ctx.waitUntil(p) : p;
+async function tell(env, desk, token, subject, about, ask) {
+  if (!env.EMAIL || !env.ALERT_TO) return 'off';
+  try {
+    if (!await desk.alertroom()) return 'limit';
+    const test = !ask && await desk.team(token);
+    await env.EMAIL.send({to: env.ALERT_TO, from: {email: env.ALERT_FROM, name: 'Studio Peripatos'}, subject: (test ? 'Test: ' : '') + subject.slice(0, 150), text: [subject + '.', about, `See it and reply: ${env.HOME || ''}/admin`].filter(Boolean).join('\n\n')});
+    return '';
+  } catch (e) { console.error('alert', e?.code, e?.message); return e?.code || cut(e?.message, 120) || 'failed' }
+}
 async function admin(req, env, desk, what, url, say) {
   const token = cookie(req), set = (t, age) => ({'Set-Cookie': `__Host-desk=${t}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}`});
   try {
@@ -145,6 +160,7 @@ async function admin(req, env, desk, what, url, say) {
     }
     if (what === 'google') { const g = await google(b.credential, await desk.client()), r = !g ? {error: 'google'} : g.sure ? await desk.known(g.email, g.name) : {error: 'notteam'}; return r.token ? say({ok: true}, 200, set(r.token, 2592000)) : say(r, 403) }
     if (what === 'logout') { if (await desk.team(token)) await desk.logout(token, b.everywhere === true); return say({ok: true}, 200, set('', 0)) }
+    if (what === 'alert') { if (!await desk.team(token)) return say({error: 'login'}, 401); const r = await tell(env, desk, token, 'Your alerts work', 'You asked for this one in Settings.', true); return say(r ? {error: 'alert', why: r} : {ok: true}, r ? 502 : 200) }
     if (what === 'change') { const r = await desk.change(token, b); return !r ? say({error: 'login'}, 401) : say(r, r.error ? 400 : 200) }
     return say({error: 'not_found'}, 404);
   } catch (e) { console.error('admin', what, e?.message); return say({error: 'down'}, 503) }

@@ -9,6 +9,8 @@
   "observability": {"enabled": true},
   "assets": {"directory": ".", "binding": "ASSETS", "not_found_handling": "404-page", "run_worker_first": ["/", "/index.html", "/trip", "/api/*", "/admin", "/gift/*", "/for/*"]},
   "ai": {"binding": "AI"},
+  // The alert when somebody writes in. It can only ever go to this one address, which is verified in Cloudflare, Email Routing.
+  "send_email": [{"name": "EMAIL", "destination_address": "studioperipatos@gmail.com"}],
   "durable_objects": {"bindings": [{"name": "COUNTER", "class_name": "Counter"}]},
   "migrations": [{"tag": "v1", "new_sqlite_classes": ["Counter"]}],
   "vars": {
@@ -16,6 +18,8 @@
     // Use "all" only once Google login accepts the new address, or testers cannot get in.
     "HOME": "https://findperipatos.online",
     "MOVE": "gifts",
+    "ALERT_TO": "studioperipatos@gmail.com",
+    "ALERT_FROM": "alerts@findperipatos.online",
     // Other websites that may use the AI. A domain connected to this Worker in Cloudflare always may, so it does not go here.
     "SITES": "https://manty98.github.io,https://studio-peripatos.studioperipatos.workers.dev",
     // Plans and changes one visitor may ask for in a day. Many phones in India share one address, so keep this above 10.

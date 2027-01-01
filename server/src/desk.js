@@ -141,6 +141,8 @@ export class Counter extends DurableObject {
   }
 
   // ---- what the website sends ----
+  // no more than 60 alerts a day, so nobody can fill the team's inbox
+  alertroom() { return this.room('desk', 'alert', 60, 60) }
   async person(who, token, p) {
     // somebody who is already let in, but filled in the form instead of logging in. Nothing to ask the team, so it is only noted in the log
     if (p.kind === 'tester' && this.allowed(p.contact.toLowerCase())) { const e = p.contact.toLowerCase(); if (this.room(who, 'away', 10, 300)) this.log('ask', e, p.name, p.link && this.holder(p.link) ? p.link : ''); return this.one('SELECT email FROM links WHERE code = ?', p.link || '')?.email === e ? 'in' : true }
@@ -150,7 +152,7 @@ export class Counter extends DurableObject {
     const test = await this.team(token) ? 1 : 0, device = p.device ? await sha(p.device) : '';
     if (p.kind === 'joined' && device && this.one("SELECT id FROM people WHERE device = ? AND contact = ? AND kind = 'joined'", device, p.contact)) return true;
     this.sql.exec('INSERT INTO people (at, kind, name, contact, country, title, body, grade, score, device, test, checked, no, trip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', Date.now(), p.kind, p.name, p.contact, p.country, p.title, p.body, p.grade, p.score, device, test, p.checked ? 1 : 0, p.no || '', p.trip || '');
-    return true;
+    return 'new';
   }
   async forget(who, device, key = '') {
     const e = await this.owner(key); if (!device && !e || !this.room(who, 'forget', 20, 3000)) return false;
