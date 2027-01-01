@@ -37,14 +37,13 @@ section{animation:in .7s var(--ease) both}@keyframes in{from{opacity:0;translate
 #gift .btn{margin-top:4px}
 #gift .in>*{animation:in .9s var(--ease) both}#gift .in>:nth-child(2){animation-delay:.1s}#gift .in>:nth-child(3){animation-delay:.2s}#gift .in>:nth-child(4){animation-delay:.32s}#gift .in>:nth-child(5){animation-delay:.44s}
 .cloud{animation:drift 60s linear infinite alternate}@keyframes drift{to{transform:translateX(90px)}}
-.bow,.tag,.band,.road,.me{transform-box:fill-box}
+.bow,.tag,.band,.road{transform-box:fill-box}
 .tag{transform-origin:12% 0;animation:sway 4.5s ease-in-out infinite}@keyframes sway{0%,100%{rotate:-3deg}50%{rotate:4deg}}
-.road{clip-path:inset(0 0 0 0)}.me{opacity:0}
+.road{clip-path:inset(0);transition:clip-path .3s}#gift.open .road{clip-path:inset(20.6% 0 0 0)}
 #gift.open .in>*{animation:out .45s var(--ease) both}@keyframes out{to{opacity:0;translate:0 -18px}}
 #gift.open .lp{transform-origin:100% 60%;animation:un .6s var(--ease) both}#gift.open .rp{transform-origin:0 60%;animation:un .6s var(--ease) both}@keyframes un{to{scale:0 .2;opacity:0}}
 #gift.open .kn{transform-origin:50% 50%;animation:un .5s .15s both}#gift.open .tag{animation:fall .7s var(--ease) both}@keyframes fall{to{translate:60px 190px;rotate:40deg;opacity:0}}
-#gift.open .b1{animation:bl .8s .35s var(--ease) both}#gift.open .b2{animation:br .8s .35s var(--ease) both}@keyframes bl{to{translate:-720px 30px}}@keyframes br{to{translate:720px 30px}}
-#gift.open .me{animation:walk 1.9s .55s cubic-bezier(.4,.1,.5,1) both}@keyframes walk{0%{opacity:0;transform:translate(0,0) scale(1)}12%{opacity:1}100%{opacity:1;transform:translate(26px,-232px) scale(.16)}}
+#gift .me{opacity:0}#gift.open .me{opacity:1}#gift::after{content:"";position:absolute;inset:0;z-index:2;background:var(--paper);opacity:0;pointer-events:none;transition:opacity .45s ease-in}#gift.gone::after{opacity:1}
 
 /* a laptop, a desktop or a tablet on its side: everything grows and shrinks with the screen, and the bow always shows. The bow stands 205 units high in a 1200 by 700 picture */
 @media(min-width:700px) and (orientation:landscape){
@@ -67,8 +66,8 @@ section{animation:in .7s var(--ease) both}@keyframes in{from{opacity:0;translate
 .top{position:sticky;top:0;z-index:3;background:var(--paper);padding-top:env(safe-area-inset-top)}
 .top .in{display:grid;grid-template-columns:48px 1fr 48px;align-items:center;gap:8px;padding:10px 0}
 .back{width:48px;height:48px;margin-left:-12px;border:0;background:none;display:grid;place-items:center}.back svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
-.rib{position:relative;height:34px}.rib::before{content:"";position:absolute;inset:auto 0 4px;height:3px;border-radius:2px;background:var(--line)}.rib i{position:absolute;left:0;bottom:4px;height:3px;border-radius:2px;background:var(--red);width:var(--p,0%);transition:width .7s var(--ease)}
-.rib svg{position:absolute;bottom:6px;left:var(--p,0%);width:17px;margin-left:-8px;transition:left .7s var(--ease)}.rib svg path{fill:var(--ink)}
+.rib{position:relative;height:34px}.rib::before{content:"";position:absolute;inset:auto 0 4px;height:3px;border-radius:2px;background:var(--line)}.rib i{position:absolute;left:0;bottom:4px;height:3px;border-radius:2px;background:var(--red);width:var(--p,0%)}
+.rib svg{position:absolute;bottom:6px;left:var(--p,0%);width:17px;margin-left:-8px;}
 .foot{position:sticky;bottom:0;background:linear-gradient(#fffaf200,var(--paper) 26%);padding:22px 0 max(16px,env(safe-area-inset-bottom))}.foot .in{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .inside{display:grid;gap:0;border-top:1px solid var(--line)}.inside li{padding:18px 0;border-bottom:1px solid var(--line);display:grid;gap:3px}.inside b{font-weight:650;font-size:19px;letter-spacing:-.015em}.inside span{color:var(--soft)}
 legend{padding:0;margin-bottom:14px;font-weight:650;font-size:20px;letter-spacing:-.015em}
@@ -125,6 +124,19 @@ const wander=async(b,er,still)=>{const w=b.textContent;b.disabled=true;if(!still
     if(pass()===r.key){location.href='/';setTimeout(()=>{b.disabled=false;if(!still)b.textContent=w},1500);return}st=-1}
   b.disabled=false;if(!still)b.textContent=w;er.textContent=st===-1?'This browser is not letting us remember you. Open the link in Chrome or Safari.':st===429?'This gift is already open on several phones. Reply to the message you were sent, and we will sort it out.':'We could not open the site just now. Try again in a minute.'};
 
+// ---- how he walks, the same as on the website (travel.js): one step carries him exactly as far as his foot goes back, so he never slides ----
+const STEP=124,walker=(box,ink)=>{const NS='http://www.w3.org/2000/svg',mk=w=>{const p=document.createElementNS(NS,'path');for(const[k,v]of Object.entries({fill:'none',stroke:ink,'stroke-width':w,'stroke-linecap':'round','stroke-linejoin':'round'}))p.setAttribute(k,v);box.append(p);return p},L=28.6;
+  const legs=[mk(20.4),mk(20.4)],body=mk(20.4),bag=mk(23),head=document.createElementNS(NS,'circle');head.setAttribute('r',16);head.setAttribute('fill',ink);box.append(head);
+  const pose=ph=>{const hy=-45-9*Math.abs(Math.sin(ph*2*Math.PI)),swing=2.6*Math.sin(ph*4*Math.PI-1.1)+2.3;
+    legs.forEach((l,i)=>{const f=((ph+(i?0:.5))%1+1)%1;let x,y=0;if(f<.5)x=31-124*f;else{const u=(f-.5)*2,e=u*u*(3-2*u);x=-31+62*e;y=-15*Math.sin(Math.PI*u)}
+      const dy=y-hy,D=Math.min(Math.hypot(x,dy),2*L-.01),a=Math.atan2(dy,x),b=Math.acos(D/2/L),kx=31+Math.cos(a-b)*L,ky=hy+Math.sin(a-b)*L,fx=31+Math.cos(a)*D,fy=hy+Math.sin(a)*D;
+      l.setAttribute('d',`M31 ${hy}Q${2*kx-(31+fx)/2} ${2*ky-(hy+fy)/2} ${fx} ${fy}`)});
+    body.setAttribute('d',`M31 ${hy}L38 ${hy-35}`);bag.setAttribute('d',`M8 ${hy-30+swing}L4 ${hy-12+swing}`);head.setAttribute('cx',45.5);head.setAttribute('cy',hy-68.5)};
+  pose(0);return pose};
+// the bow comes undone, and there he is: he sets off along the ribbon
+const setoff=(s,then)=>{const g=s.querySelector('.me'),pose=walker(g,'#0b2147'),K=.84,put=d=>{g.setAttribute('transform',`translate(${574+d} 612) scale(${K})`);pose(d/K/STEP)};put(0);
+  let d=0,last=0,t0=0,left=false;const f=t=>{t0=t0||t;last=last||t;const u=(t-t0)/1000,dt=Math.min(.05,(t-last)/1000);last=t;if(u>.5)d+=dt*118*Math.min(1,(u-.5)/.4);put(d);if(u>2.15&&!left){left=true;s.classList.add('gone');setTimeout(then,460)}if(s.isConnected)requestAnimationFrame(f)};requestAnimationFrame(f)};
+
 // ---- the landscape: by day it is wrapped, by night the ribbon is a road ----
 const scene=night=>{const c=night?{a:'#04122e',b:'#12397e',sun:'#fff3cf',m1:'#1a3f86',m2:'#12326f',m3:'#0c2556',m4:'#071a40',sea:'#1d4a98',rb:'#e8503f',rd:'#b93024'}:{a:'#bcdcff',b:'#ffe2c2',sun:'#fff6dc',m1:'#a9c4ec',m2:'#7ba3e0',m3:'#4b80cf',m4:'#2a61b5',sea:'#d6e8ff',rb:'#e2483a',rd:'#b9301f'};
   const stars=night?[...Array(70)].map((_,i)=>{const x=(i*397)%1200,y=(i*211)%330;return`<circle ${i%4?'':'class="tw"'} cx="${x}" cy="${y}" r="${i%7?1.1:2}" fill="#fff" opacity="${i%3?.55:.95}"/>`}).join(''):'';
@@ -133,9 +145,9 @@ const scene=night=>{const c=night?{a:'#04122e',b:'#12397e',sun:'#fff3cf',m1:'#1a
   <path fill="${c.m1}" d="M0 470 130 412 230 452 360 388 470 448 548 420 640 462 742 398 850 450 960 402 1080 456 1200 420V700H0Z"/><rect y="466" width="1200" height="30" fill="${c.sea}"/><path fill="${c.m2}" d="M0 490Q160 452 320 484T560 486Q640 474 720 486T980 476Q1100 462 1200 486V700H0Z"/><path fill="${c.m3}" d="M0 540Q180 492 400 524T640 520Q820 490 980 526T1200 514V700H0Z"/><path fill="${c.m4}" d="M0 600Q220 552 470 580T800 578Q1000 548 1200 584V700H0Z"/>
   <path class="road" fill="url(#rg)" d="M622 486Q612 498 628 508Q650 522 612 540Q566 562 580 596Q592 628 552 700H652Q640 640 628 604Q616 568 640 546Q672 520 640 506Q622 498 627 486Z"/>
   ${night?`<g transform="translate(606 562) scale(.2)"><path fill="#fff" d="${MAN}"/></g>`:`<g transform="translate(0 -76)"><g class="band b1"><rect x="-20" y="606" width="622" height="30" fill="${c.rb}"/><rect x="-20" y="630" width="622" height="6" fill="${c.rd}"/></g><g class="band b2"><rect x="598" y="606" width="622" height="30" fill="${c.rb}"/><rect x="598" y="630" width="622" height="6" fill="${c.rd}"/></g>
+  <g class="me"></g>
   <g class="bow"><path class="lp" fill="${c.rd}" d="M596 626Q560 650 538 692L560 688 572 700Q588 664 606 634Z"/><path class="rp" fill="${c.rd}" d="M606 626Q642 650 664 692L642 688 630 700Q614 664 596 634Z"/><g class="lp"><path fill="${c.rb}" d="M600 620C566 566 500 560 492 596C486 632 548 650 600 622Z"/><path fill="${c.rd}" d="M592 618C566 586 520 582 514 602C512 624 556 632 592 620Z"/></g><g class="rp"><path fill="${c.rb}" d="M600 620C634 566 700 560 708 596C714 632 652 650 600 622Z"/><path fill="${c.rd}" d="M608 618C634 586 680 582 686 602C688 624 644 632 608 620Z"/></g><rect class="kn" x="583" y="602" width="34" height="38" rx="12" fill="${c.rb}"/></g>
-  <g class="tag"><path d="M614 636Q640 640 652 650" fill="none" stroke="#0b2147" stroke-width="1.6"/><g transform="rotate(7 652 650)"><path d="M648 644H746Q752 644 752 650V694Q752 700 746 700H648L636 672Z" fill="#fffaf2"/><circle cx="649" cy="672" r="3.4" fill="#2a61b5"/><text x="660" y="668" font-family="Caveat,cursive" font-weight="600" font-size="19" fill="#0b2147" id="tt"></text><text x="660" y="689" font-family="Caveat,cursive" font-weight="600" font-size="19" fill="#0b2147" id="tf"></text></g></g></g>
-  <g transform="translate(590 690) scale(.42)"><g class="me" style="transform-origin:30px 0"><path fill="#fff" d="${MAN}"/></g></g>`}</svg>`};
+  <g class="tag"><path d="M614 636Q640 640 652 650" fill="none" stroke="#0b2147" stroke-width="1.6"/><g transform="rotate(7 652 650)"><path d="M648 644H746Q752 644 752 650V694Q752 700 746 700H648L636 672Z" fill="#fffaf2"/><circle cx="649" cy="672" r="3.4" fill="#2a61b5"/><text x="660" y="668" font-family="Caveat,cursive" font-weight="600" font-size="19" fill="#0b2147" id="tt"></text><text x="660" y="689" font-family="Caveat,cursive" font-weight="600" font-size="19" fill="#0b2147" id="tf"></text></g></g></g>`}</svg>`};
 
 // ---- small pictures for the nine moods, all from one palette ----
 const P=(bg,x)=>`<svg viewBox="0 0 120 84" aria-hidden="true"><rect width="120" height="84" fill="${bg}"/>${x}</svg>`;
@@ -176,14 +188,15 @@ const Q=[
 const IDEAS='Ideas from the site',SENDIT='Send it to '+(G.host||'us'),told=()=>[[IDEAS,(A.ideas||[]).map(x=>x.title).join(', ')],['A good day away',(A.mood||[]).join(', ')],['On my mind',A.place],['Starting from',A.home],['Near or far',A.far],['Coming along',A.who],['For how long',A.who?A.long:''],['When',[...(A.when||[]),A.flex].filter(Boolean).join(', ')],['Dates',A.dates],['Budget for each person',A.money],['Always wanted to',A.wish],['Also',A.note]].map(([q,a])=>[q,(a||'').trim()]).filter(x=>x[1]);
 
 // ---- pages ----
-const paper=(i,h,p,body,next,skip)=>{const H=el('h2',{tabIndex:-1},h),r=el('div',{className:'rib','aria-hidden':'true',html:`<i></i><svg viewBox="-10.3 -129.5 82.5 139.8"><path d="${MAN}"/></svg>`});r.style.setProperty('--p',Math.max(0,i-1)/(Q.length+1)*100+'%');requestAnimationFrame(()=>requestAnimationFrame(()=>r.style.setProperty('--p',i/(Q.length+1)*100+'%')));
+const paper=(i,h,p,body,next,skip)=>{const H=el('h2',{tabIndex:-1},h),r=el('div',{className:'rib','aria-hidden':'true',html:`<i></i><svg viewBox="-16 -142 96 154"></svg>`}),m=r.querySelector('svg'),pose=walker(m,'#0b2147'),A0=Math.max(0,i-1)/(Q.length+1)*100,A1=i/(Q.length+1)*100,at=p=>r.style.setProperty('--p',p+'%');at(calm?A1:A0);
+  if(!calm&&A1>A0)requestAnimationFrame(()=>{const px=r.clientWidth*(A1-A0)/100,n=Math.max(1,Math.round(px/(STEP*m.clientHeight/154)*2)/2),T=Math.min(2200,n*640);let t0=0;const f=t=>{t0=t0||t;const u=Math.min(1,(t-t0)/T),e=u<.5?2*u*u:1-2*(1-u)*(1-u);pose(n*e);at(A0+(A1-A0)*e);if(u<1&&r.isConnected)requestAnimationFrame(f)};requestAnimationFrame(f)});
   const b=el('button',{type:'button',className:'btn'},next),s=skip?el('button',{type:'button',className:'txt',onclick:()=>go(i+2)},'Skip this one'):null;
   return[el('section',{className:'pg'},el('div',{className:'top'},el('div',{className:'in'},arrow(),r,el('span'))),el('div',{className:'in'},H,p?el('p',{className:'lead'},p):null,...body),el('div',{className:'foot'},el('div',{className:'in'},s||el('span'),b))),b,s]};
 const PAGES=[
  ()=>{const s=el('section',{id:'gift',html:scene(false)}),b=el('button',{type:'button',className:'btn'},'Discover your gift');
   s.append(el('div',{className:'in'},LOGO(),el('p',{className:'hand'},`${G.hello}, ${G.first}`),el('h1',{tabIndex:-1},'A little something for your next great adventure.'),el('p',{className:'l'},`Some gifts are best experienced, not wrapped. ${G.from} has something special for you: a personalised vacation consultation to help you dream, discover and plan your next getaway.`),b));
   s.querySelector('#tt').textContent='To '+(G.first.length>12?'you':G.first);s.querySelector('#tf').textContent='From '+(G.from.length>11?'a friend':G.from);
-  b.onclick=()=>{b.disabled=true;s.classList.add('open');setTimeout(()=>go(1),calm?0:2150)};return s},
+  b.onclick=()=>{b.disabled=true;if(calm){go(1);return}s.classList.add('open');setoff(s,()=>go(1))};return s},
  ()=>{const er=el('p',{className:'er',role:'alert'}),[s,b]=paper(0,"Let's talk travel",`The gift from ${G.from} is a conversation with ${G.host||'us'} about a holiday you would be genuinely excited about.`,[
    el('ul',{className:'inside'},...[['First, wander','Our whole website is open to you, for inspiration. Pick a place, or something you have always wanted to try, and it sketches a trip around it.'],['Keep what you like','Build as many as you want and change them as you please. Every trip is kept for you, so you can come back to it.'],[`Then talk to ${G.host||'us'}`,`Send your ideas with one tap. The real planning starts in that conversation.`]].map(([a,c])=>el('li',{},el('b',{},a),el('span',{},c)))),
    el('button',{type:'button',className:'txt',style:'justify-self:start',onclick:()=>go(2)},'Rather just tell us? Answer six quick questions'),
@@ -197,7 +210,7 @@ const PAGES=[
   m.setAttribute('autocapitalize','none');[[n,'name'],[m,'email'],[t,'phone'],[x,'note']].forEach(([e,k])=>e.oninput=()=>{A[k]=e.value;keep();e.removeAttribute('aria-invalid');er.textContent=''});
   const I=el('fieldset',{hidden:true},el('legend',{},'The ideas you built')),none=told().length?null:el('button',{type:'button',className:'txt',style:'justify-self:start',onclick:()=>go(2)},'Not sure what you want yet? Answer six quick questions');
   ideas().then(l=>{if(!l.length||!I.isConnected)return;const kept=l.some(x=>x.saved);A.ideas=l.filter(x=>!(A.leave||[]).includes(x.id)&&(!kept||x.saved||(A.take||[]).includes(x.id)));keep();I.append(el('p',{className:'note'},'The ones with a tick go to '+(G.host||'us')+'. Tap to add one or take it out.'),el('div',{className:'ideas'},...l.map(x=>{const on=()=>A.ideas.some(y=>y.id===x.id),b=el('button',{type:'button'},el('b',{},x.title),el('span',{},x.place));b.setAttribute('aria-pressed',on());b.onclick=()=>{const o=on();A.ideas=o?A.ideas.filter(y=>y.id!==x.id):[...A.ideas,x];const w=(k,add)=>A[k]=add?[...new Set([...(A[k]||[]),x.id])]:(A[k]||[]).filter(y=>y!==x.id);w('leave',o);w('take',!o);keep();b.setAttribute('aria-pressed',!o)};return b})));I.hidden=false});
-  const[s,b]=paper(Q.length+1,'Talk to '+(G.host||'us'),`${G.host||'We'} will write to you personally. One of the two, phone or email, is enough.`,[I,el('label',{},'Your name',n),el('label',{},'Phone or WhatsApp, with the country code',t),el('label',{},'Email',m),el('label',{},'Anything else we should know?',x),none,er,el('p',{className:'note',html:'Only our team sees what you send, and we use it only to talk to you about your trip. <a href="/privacy.html" target="_blank" rel="noopener">What we keep</a>'})],SENDIT);
+  const[s,b]=paper(Q.length+1,'Talk to '+(G.host||'us'),`${G.host||'We'} will write to you personally. One of the two, phone or email, is enough.`,[I,el('label',{},'Your name',n),el('label',{},'Phone or WhatsApp, with the country code',t),el('label',{},'Email',m),el('label',{},'Anything else we should know?',x),none,er,el('p',{className:'note',html:'Only our team sees what you send, and we use it only to talk to you about your trip. <a href="/privacy.html" target="_blank" rel="noopener">What we keep</a>. <a href="/terms.html" target="_blank" rel="noopener">Terms of use</a>'})],SENDIT);
   const bad=(e,w)=>{er.textContent=w;e.setAttribute('aria-invalid','true');e.focus()};
   b.onclick=async()=>{const N=n.value.trim(),E=m.value.trim(),T=full(t.value);er.textContent='';
     if(!N)return bad(n,'Please tell us your name.');if(T===null)return bad(t,'That number looks incomplete. Start it with + and the country code.');if(!E&&!T)return bad(t,'Add a phone number or an email, so we can reach you.');if(E&&!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(E))return bad(m,'That email looks incomplete. Check it once more.');
