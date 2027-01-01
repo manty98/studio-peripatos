@@ -19,6 +19,8 @@ export const STATUS = ['new', 'talking', 'won', 'closed'];
 // Typing one of these at the website's own login opens the desk's door. The password is still needed. Add more at the desk.
 // The owner is whoever has the password, or logs in with this Google account. Admins see and do everything else, but only the owner adds or removes admins
 const OWNER = 'studioperipatos@gmail.com';
+// the pass a gift opens the website with belongs to gift:the-slug:a-random-number, which can never be an email
+const GIFTED = /^gift:([a-z0-9-]{2,40}):[0-9a-f]{12}$/, US = '0'.repeat(12), PHONES = 6;
 const tidy = s => String(s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 export class Counter extends DurableObject {
@@ -76,7 +78,7 @@ export class Counter extends DurableObject {
   level() { return this.get('closed', 'all') }
   closed() { return this.level() !== 'off' }
   testers() { return this.get('testers').split(',').filter(Boolean) }
-  allowed(email) { return this.testers().includes(email) || this.emails().includes(email) }
+  allowed(email) { const g = email.match(GIFTED)?.[1]; if (g) return !!this.gift(g); return this.testers().includes(email) || this.emails().includes(email) }
   gate() { return {id: this.client(), closed: this.closed(), door: this.level() === 'all'} }
   async enter(key) { const e = await this.tester(key); if (e) this.sql.exec('INSERT INTO visits (email, at) VALUES (?, ?) ON CONFLICT (email) DO UPDATE SET at = excluded.at', e, Date.now()); return !!e }
   // kept for ninety days, and never with an address of the device or the place
@@ -103,7 +105,7 @@ export class Counter extends DurableObject {
     if (!this.holder(code) || await this.team(token) || !this.room(who, 'opened', 60, 3000)) return false;
     this.sql.exec('UPDATE links SET opens = opens + 1, devices = devices + ?, last = ? WHERE code = ?', fresh ? 1 : 0, Date.now(), code); return true;
   }
-  async pass(email) { const t = random(), now = Date.now(); this.sql.exec('DELETE FROM passes WHERE until < ?', now); this.sql.exec('INSERT INTO passes (id, email, until) VALUES (?, ?, ?)', await sha(t), email, now + MONTH); return t }
+  async pass(email, last = MONTH) { const t = random(), now = Date.now(); this.sql.exec('DELETE FROM passes WHERE until < ?', now); this.sql.exec('INSERT INTO passes (id, email, until) VALUES (?, ?, ?)', await sha(t), email, now + last); return t }
   // taking someone off the list stops their pass at once
   async tester(key) { if (!/^[0-9a-f]{64}$/.test(key)) return ''; const r = this.one('SELECT email, until FROM passes WHERE id = ?', await sha(key)); return r && r.until > Date.now() && this.allowed(r.email) ? r.email : '' }
   async use(who, token, defaults, key = '') {
@@ -112,7 +114,7 @@ export class Counter extends DurableObject {
     const l = this.limits(defaults), tester = await this.tester(key);
     if (!l.ai) return 'off';
     if (this.closed() && !tester) return 'closed';
-    if (tester) who = 't ' + (await sha(d + tester)).slice(0, 24); // counted by person, not by address
+    if (tester) who = 't ' + (await sha(d + (tester.match(GIFTED)?.[1] || tester))).slice(0, 24); // counted by person, not by address. One gift is one person, on however many phones
     if (this.has(d, who) >= l.person) return 'you';
     if (this.has(d, 'everyone') >= l.total) return 'everyone';
     this.tick(d, who); this.tick(d, 'everyone'); return '';
@@ -123,9 +125,18 @@ export class Counter extends DurableObject {
   // ---- gifts ----
   gift(slug) { return /^[a-z0-9-]{2,40}$/.test(slug) && this.one('SELECT slug, name, first, sender, host, hello FROM gifts WHERE slug = ?', slug) || null }
   async giftopen(who, token, slug) { if (!this.gift(slug) || await this.team(token) || !this.room(who, 'giftopen', 30, 1000)) return false; this.sql.exec('UPDATE gifts SET opens = opens + 1, last = ? WHERE slug = ?', Date.now(), slug); return true }
+  // a few phones for each gift, so a link that gets around does not open the site to everybody. Each phone sees only its own trips
+  async giftpass(who, token, slug, key) {
+    if (!this.gift(slug)) return {error: 'gone'}; const e = await this.tester(key); if (e) { const g = e.match(GIFTED)?.[1]; if (!g || g === slug) return {key, own: !g} }
+    const us = await this.team(token), like = 'gift:' + slug + ':%';
+    if (!us && (!this.room(who, 'giftpass', 10, 200) || this.one('SELECT COUNT(*) n FROM passes WHERE email LIKE ? AND email NOT LIKE ? AND until > ?', like, '%:' + US, Date.now()).n >= PHONES)) return {error: 'limit'};
+    return {key: await this.pass('gift:' + slug + ':' + (us ? US : random().slice(0, 12)), 6 * MONTH), own: false};
+  }
+  async ideas(key) { const e = await this.owner(key); return e ? this.all('SELECT id, title, place, saved, text FROM plans WHERE email = ? ORDER BY saved DESC, at DESC LIMIT 12', e) : [] }
   async giftsent(who, token, slug, p) {
+    const ideas = (await this.ideas(p.key)).filter(x => p.ideas.includes(x.id));
     const g = this.gift(slug); if (!g) return 'gone'; if (!this.room(who, 'gift', 10, 200)) return 'limit'; const test = await this.team(token) ? 1 : 0;
-    this.sql.exec("INSERT INTO people (at, kind, name, contact, country, title, body, grade, score, device, test) VALUES (?, 'gift', ?, ?, '', ?, ?, '', 100, '', ?)", Date.now(), p.name, p.phone || p.email, 'from ' + g.sender, [p.phone && p.email && 'Email: ' + p.email, p.body].filter(Boolean).join('\n'), test);
+    this.sql.exec("INSERT INTO people (at, kind, name, contact, country, title, body, grade, score, device, test, trip) VALUES (?, 'gift', ?, ?, '', ?, ?, '', 100, ?, ?, ?)", Date.now(), p.name, p.phone || p.email, 'from ' + g.sender, [p.phone && p.email && 'Email: ' + p.email, ideas.length && 'Ideas from the site: ' + ideas.map(x => x.title + ' (' + x.place + ')').join('; '), p.body].filter(Boolean).join('\n'), p.device ? await sha(p.device) : '', test, ideas.map(x => x.text).filter(Boolean).join('\n\n- - -\n\n').slice(0, 30000));
     if (!test) this.sql.exec('UPDATE gifts SET sent = ? WHERE slug = ?', Date.now(), slug); return '';
   }
 
@@ -151,7 +162,7 @@ export class Counter extends DurableObject {
   // ---- trips people build while logged in ----
   async owner(key) { if (!/^[0-9a-f]{64}$/.test(key)) return ''; const r = this.one('SELECT email, until FROM passes WHERE id = ?', await sha(key)); return r && r.until > Date.now() && (!this.closed() || this.allowed(r.email)) ? r.email : '' }
   async plan(who, token, key, p) {
-    const e = await this.owner(key), test = !e && await this.team(token); if (!e && !test) return 'login';
+    const e = await this.owner(key), test = !e && await this.team(token) || e.endsWith(':' + US); if (!e && !test) return 'login';
     if (!this.room(who, 'plans', 300, 4000)) return 'limit';
     const email = e || '', was = this.one('SELECT email, saved FROM plans WHERE id = ?', p.id), t = Date.now(); if (was && was.email !== email) return 'login';
     this.sql.exec(`INSERT INTO plans (id, email, first, at, title, place, line, asked, changes, ai, saved, test, text, body, no) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -248,7 +259,8 @@ export class Counter extends DurableObject {
     const seen = Object.fromEntries(this.all('SELECT email, at FROM visits').map(v => [v.email, v.at])), last = Object.fromEntries(this.all("SELECT email, MAX(at) at FROM logins WHERE what = 'in' GROUP BY email").map(v => [v.email, v.at]));
     const testers = await Promise.all([...new Set([...this.testers(), ...this.emails()])].map(async e => ({email: e, last: last[e] || 0, seen: seen[e] || 0, ai: this.has(d, 't ' + (await sha(d + e)).slice(0, 24))})));
     return {
-      gifts: this.all('SELECT * FROM gifts ORDER BY made DESC LIMIT 200'),
+      // how many phones are in and how many trips they built. Not which ones: that comes only when the person sends them
+      gifts: this.all('SELECT * FROM gifts ORDER BY made DESC LIMIT 200').map(g => ({...g, phones: this.one('SELECT COUNT(*) n FROM passes WHERE email LIKE ? AND email NOT LIKE ? AND until > ?', 'gift:' + g.slug + ':%', '%:' + US, Date.now()).n, built: this.one('SELECT COUNT(*) n FROM plans WHERE email LIKE ? AND test = 0', 'gift:' + g.slug + ':%').n})),
       // no name or email here on purpose: a trip gets a name only when its owner writes to us with it
       plans: this.all("SELECT id, at, title, place, line, asked, changes, ai, saved, test, no FROM plans ORDER BY at DESC LIMIT 300"),
       links: this.all('SELECT * FROM links ORDER BY made DESC LIMIT 300').map(l => ({...l, others: this.all("SELECT email, MAX(name) name, MAX(at) at, COUNT(*) n, SUM(what = 'in') inside FROM logins WHERE link = ? AND email <> '' AND email <> ? GROUP BY email ORDER BY at DESC LIMIT 30", l.code, l.email), self: l.email && this.one("SELECT COUNT(*) n FROM logins WHERE link = ? AND email = ? AND what = 'in'", l.code, l.email)?.n || 0})),
@@ -284,7 +296,7 @@ export class Counter extends DurableObject {
       if (!name || !sender) return {error: 'giftname'}; if (!/^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$/.test(slug)) return {error: 'giftslug'}; if (this.gift(slug)) return {error: 'gifttaken'};
       this.sql.exec('INSERT INTO gifts (slug, name, first, sender, host, hello, made) VALUES (?, ?, ?, ?, ?, ?, ?)', slug, name, first, sender, one(b.host, 40), one(b.hello, 40) || 'Happy birthday', Date.now()); return {ok: true, slug};
     }
-    else if (b.do === 'dropgift') this.sql.exec('DELETE FROM gifts WHERE slug = ?', s(b.slug, 40));
+    else if (b.do === 'dropgift') { const g = this.gift(s(b.slug, 40)); if (g) { this.sql.exec('DELETE FROM gifts WHERE slug = ?', g.slug); for (const t of ['passes', 'plans', 'visits']) this.sql.exec(`DELETE FROM ${t} WHERE email LIKE ?`, 'gift:' + g.slug + ':%') } }
     else if (b.do === 'droptester') { const email = s(b.email, 120).toLowerCase(); this.put('testers', this.testers().filter(x => x !== email).join(',')); this.sql.exec('DELETE FROM passes WHERE email = ?', email); this.tie() }
     else if (b.do === 'dropplan') this.sql.exec('DELETE FROM plans WHERE id = ?', s(b.id, 60));
     else if (b.do === 'dropmytests') this.sql.exec('DELETE FROM plans WHERE test = 1');

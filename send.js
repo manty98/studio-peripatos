@@ -1,4 +1,6 @@
 // Talks to our own server: sends what a visitor chose to send, fetches skills the team has added, and switches test mode on.
+// GIFT: this browser came in with somebody's gift page (see gift.js)
+self.GIFT=(()=>{try{const g=JSON.parse(localStorage.getItem('peripatos.gift'));return g&&/^[a-z0-9-]{2,40}$/.test(g.slug)&&g.from?g:null}catch{return null}})();
 self.SEND=(()=>{
   const base=(self.AI_SERVER||'').replace(/\/+$/,''),store=(k,v)=>{try{return v===undefined?localStorage.getItem(k):v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{return null}};
   const post=(p,b)=>base?fetch(base+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b),keepalive:true}).then(r=>r.ok).catch(()=>false):Promise.resolve(false);
