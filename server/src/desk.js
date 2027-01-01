@@ -298,6 +298,8 @@ export class Counter extends DurableObject {
       if (!name || !sender) return {error: 'giftname'}; if (!/^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$/.test(slug)) return {error: 'giftslug'}; if (this.gift(slug)) return {error: 'gifttaken'};
       this.sql.exec('INSERT INTO gifts (slug, name, first, sender, host, hello, made) VALUES (?, ?, ?, ?, ?, ?, ?)', slug, name, first, sender, one(b.host, 40), one(b.hello, 40) || 'Happy birthday', Date.now()); return {ok: true, slug};
     }
+    // the same gift and the same link, as if nobody had opened it yet. For after our own tests
+    else if (b.do === 'freshgift') { const g = this.gift(s(b.slug, 40)); if (g) { for (const t of ['passes', 'plans', 'visits']) this.sql.exec(`DELETE FROM ${t} WHERE email LIKE ?`, 'gift:' + g.slug + ':%'); this.sql.exec('UPDATE gifts SET opens = 0, last = 0, sent = 0 WHERE slug = ?', g.slug) } }
     else if (b.do === 'dropgift') { const g = this.gift(s(b.slug, 40)); if (g) { this.sql.exec('DELETE FROM gifts WHERE slug = ?', g.slug); for (const t of ['passes', 'plans', 'visits']) this.sql.exec(`DELETE FROM ${t} WHERE email LIKE ?`, 'gift:' + g.slug + ':%') } }
     else if (b.do === 'droptester') { const email = s(b.email, 120).toLowerCase(); this.put('testers', this.testers().filter(x => x !== email).join(',')); this.sql.exec('DELETE FROM passes WHERE email = ?', email); this.tie() }
     else if (b.do === 'dropplan') this.sql.exec('DELETE FROM plans WHERE id = ?', s(b.id, 60));
