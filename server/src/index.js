@@ -54,7 +54,7 @@ export default {
         // the gift also opens the website: a pass of their own, and later the ideas they built with it
         if (b.pass) { const r = await desk.giftpass(me, token, slug, key); return r.error ? say(r, r.error === 'gone' ? 404 : 429) : say(r) }
         if (b.look) return say({ideas: (await desk.ideas(key)).map(({id, title, place, saved}) => ({id, title, place, saved: !!saved}))});
-        const email = line(b.email, 120), digits = line(b.phone, 30).replace(/\D/g, ''), phone = !digits ? '' : digits.length === 10 && /^[6-9]/.test(digits) ? '+91' + digits : '+' + digits.replace(/^00/, ''), name = line(b.name, 60);
+        const email = line(b.email, 120), tel = line(b.phone, 30), digits = tel.replace(/\D/g, ''), phone = !digits ? '' : tel[0] === '+' ? '+' + digits : digits.length === 10 && /^[6-9]/.test(digits) ? '+91' + digits : '+' + digits.replace(/^00/, ''), name = line(b.name, 60);
         if (!name || !email && !phone || email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || phone && !/^\+\d{8,15}$/.test(phone)) return say({error: 'bad_request'}, 400);
         const list = (Array.isArray(b.answers) ? b.answers : []).slice(0, 14).filter(x => Array.isArray(x)).map(([q, a]) => [line(q, 60), cut(a, 900).trim()]).filter(([q, a]) => q && a);
         const r = await desk.giftsent(me, token, slug, {name, email, phone, key, device: line(b.device, 80), ideas: (Array.isArray(b.ideas) ? b.ideas : []).slice(0, 12).map(x => line(x, 60)), body: list.map(([q, a]) => q + ': ' + a).join('\n')}); return r ? say({error: r}, r === 'limit' ? 429 : 404) : say({ok: true});
