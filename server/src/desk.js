@@ -127,10 +127,10 @@ export class Counter extends DurableObject {
   async giftopen(who, token, slug) { if (!this.gift(slug) || await this.team(token) || !this.room(who, 'giftopen', 30, 1000)) return false; this.sql.exec('UPDATE gifts SET opens = opens + 1, last = ? WHERE slug = ?', Date.now(), slug); return true }
   // a few phones for each gift, so a link that gets around does not open the site to everybody. Each phone sees only its own trips
   async giftpass(who, token, slug, key) {
-    if (!this.gift(slug)) return {error: 'gone'}; const e = await this.tester(key); if (e) { const g = e.match(GIFTED)?.[1]; if (!g || g === slug) return {key, own: !g} }
-    const us = await this.team(token), like = 'gift:' + slug + ':%';
+    if (!this.gift(slug)) return {error: 'gone'}; const e = await this.tester(key); if (e.match(GIFTED)?.[1] === slug) return {key}; // opening a gift always logs in as the person it is for, whoever was logged in before
+    const us = await this.team(token) || this.isteam(e), like = 'gift:' + slug + ':%';
     if (!us && (!this.room(who, 'giftpass', 10, 200) || this.one('SELECT COUNT(*) n FROM passes WHERE email LIKE ? AND email NOT LIKE ? AND until > ?', like, '%:' + US, Date.now()).n >= PHONES)) return {error: 'limit'};
-    return {key: await this.pass('gift:' + slug + ':' + (us ? US : random().slice(0, 12)), 6 * MONTH), own: false};
+    return {key: await this.pass('gift:' + slug + ':' + (us ? US : random().slice(0, 12)), 6 * MONTH)};
   }
   async ideas(key) { const e = await this.owner(key); return e ? this.all('SELECT id, title, place, saved, text FROM plans WHERE email = ? ORDER BY saved DESC, at DESC LIMIT 12', e) : [] }
   async giftsent(who, token, slug, p) {

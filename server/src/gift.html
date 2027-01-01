@@ -46,6 +46,19 @@ section{animation:in .7s var(--ease) both}@keyframes in{from{opacity:0;translate
 #gift.open .b1{animation:bl .8s .35s var(--ease) both}#gift.open .b2{animation:br .8s .35s var(--ease) both}@keyframes bl{to{translate:-720px 30px}}@keyframes br{to{translate:720px 30px}}
 #gift.open .me{animation:walk 1.9s .55s cubic-bezier(.4,.1,.5,1) both}@keyframes walk{0%{opacity:0;transform:translate(0,0) scale(1)}12%{opacity:1}100%{opacity:1;transform:translate(26px,-232px) scale(.16)}}
 
+/* a laptop, a desktop or a tablet on its side: everything grows and shrinks with the screen, and the bow always shows. The bow stands 205 units high in a 1200 by 700 picture */
+@media(min-width:700px) and (orientation:landscape){
+#gift .in{width:min(1320px,100% - 44px);gap:clamp(8px,2svh,26px);padding:clamp(14px,3.4svh,52px) 0 max(17.1vw,29.3svh)}
+#gift .logo{width:clamp(96px,15.5svh,210px)}#gift .hand{margin-top:clamp(2px,1.6svh,20px);font-size:clamp(28px,5.4svh,74px)}
+#gift h1{font-size:clamp(32px,7.6svh,108px);max-width:14em}
+#gift p.l{font-size:clamp(16px,2.5svh,32px);max-width:45em;text-wrap:balance}
+#gift .btn{font-size:clamp(16px,2.35svh,28px);min-height:clamp(48px,7.4svh,92px);padding:0 1.8em;border-radius:99px;margin-top:0}
+}
+/* a short phone */
+@media(max-width:699px) and (max-height:700px){#gift .in{gap:9px;padding:14px 0 190px}#gift .logo{width:92px}#gift .hand{font-size:29px;margin-top:0}#gift h1{font-size:30px}#gift p.l{font-size:15.5px;line-height:1.42}#gift .btn{min-height:50px}}
+/* a phone on its side: the words come first, the bow peeks out below */
+@media(orientation:landscape) and (max-height:480px){#gift .in{gap:7px;padding:10px 0 64px}#gift .logo{width:84px}#gift .hand{font-size:25px;margin:0}#gift h1{font-size:28px;max-width:none}#gift p.l{font-size:15px;line-height:1.4}#gift .btn{min-height:46px;font-size:16px}}
+
 /* two to four: paper */
 .pg{min-height:100svh;display:flex;flex-direction:column;background:var(--paper)}
 .pg>.in{flex:1;padding:26px 0 30px;display:grid;gap:22px;align-content:start}
@@ -75,6 +88,7 @@ label{display:grid;gap:8px;font-weight:650;font-size:16px}.er{color:#b3261a;font
 .more{display:grid;gap:14px;animation:in .6s var(--ease) both}
 
 /* five: the road at night */
+@media(min-width:900px){.pg .in{width:min(760px,100% - 44px)}}@media(min-width:900px) and (max-height:900px){.pg>.in{gap:14px;padding:10px 0 4px}.pg h2{font-size:38px}.inside li{padding:13px 0}.foot{padding:12px 0 14px}}
 #end{position:relative;min-height:100svh;background:#04122e;color:#fff;overflow:hidden;animation:fade 1.2s both}@keyframes fade{from{opacity:0}}
 #end .in{position:relative;z-index:1;padding:max(26px,env(safe-area-inset-top)) 0 min(330px,44svh);display:grid;gap:18px;justify-items:center;text-align:center}
 #end .logo{filter:none}#end h2{font-size:clamp(38px,10.5vw,66px);margin-top:clamp(10px,4svh,44px)}#end p{max-width:30em;font-size:18px;line-height:1.55}
@@ -106,7 +120,7 @@ const post=b=>fetch('/api/gift',{method:'POST',headers:{'Content-Type':'applicat
 const pass=()=>ls('peripatos.key')||'',device=()=>ls('peripatos.device')||'',ideas=()=>pass()?post({look:true,key:pass()}).then(r=>r.ok?r.json():{}).then(r=>r.ideas||[]).catch(()=>[]):Promise.resolve([]);
 // the gift opens the whole website: the server gives this phone a pass, and the site greets her by name (gift.js in the site does the rest)
 const wander=async(b,er)=>{const w=b.textContent;b.disabled=true;b.textContent='Opening';er.textContent='';let r=null,st=0;try{const a=await post({pass:true,key:pass()});st=a.status;r=await a.json()}catch{}
-  if(r?.key){if(!r.own){ls('peripatos.key',r.key);ls('peripatos.new',JSON.stringify({name:G.full,email:'gift:'+G.slug,how:'Gift'}))}ls('peripatos.in','pass');ls('peripatos.gift',JSON.stringify({slug:G.slug,first:G.first,from:G.from,host:G.host}));A.went=1;keep();
+  if(r?.key){ls('peripatos.key',r.key);ls('peripatos.new',JSON.stringify({name:G.full,email:'gift:'+G.slug,how:'Gift'}));ls('peripatos.in','pass');ls('peripatos.gift',JSON.stringify({slug:G.slug,first:G.first,from:G.from,host:G.host}));A.went=1;keep();
     if(pass()===r.key){location.href='/';setTimeout(()=>{b.disabled=false;b.textContent=w},1500);return}st=-1}
   b.disabled=false;b.textContent=w;er.textContent=st===-1?'This browser is not letting us remember you. Open the link in Chrome or Safari.':st===429?'This gift is already open on several phones. Reply to the message you were sent, and we will sort it out.':'We could not open the site just now. Try again in a minute.'};
 

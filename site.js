@@ -251,6 +251,8 @@
   self.REC=rec;self.KEEP=keep;self.NUM=()=>rec()?.no||'';self.GOT=()=>{const x=rec();if(x){x.got++;keep();self.TALLY?.('got');self.NOTE?.('got')}};self.TRACK=()=>{const x=rec();return x?[`Trip number: ${x.no}`,x.got?`Itinerary taken: ${x.got===1?'once':x.got+' times'}`:'',x.done?.length?'Arranged so far: '+x.done.join(', '):'',x.stuck?.length?'Stuck on: '+x.stuck.join(', '):'']:[]};self.WHO=()=>user;self.NEEDUSER=(w,f)=>user||self.TESTING?f():openAuth(w,null,f);self.TOAST=toast;
   // someone who just came in through the tester's door already has an account
   try{const n=JSON.parse(localStorage.getItem('peripatos.new'));if(n?.email){localStorage.removeItem('peripatos.new');if(!db.users[n.email])db.users[n.email]={name:n.name,how:n.how||'Email',at:Date.now(),trips:[]};db.me=n.email;keep()}}catch{}
+  // somebody with a gift is always logged in as themselves, and never asked for an email
+  if(self.GIFT&&!(db.me&&db.users[db.me])){const id='gift:'+GIFT.slug;db.users[id]||={name:GIFT.first,how:'Gift',at:Date.now(),trips:[]};db.me=id;keep()}
   if(db.me)load(db.me);
   paint();
   // saved trips follow the person to another phone, once they are logged in with Google
