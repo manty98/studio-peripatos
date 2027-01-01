@@ -69,11 +69,12 @@ export default {
       if (path === '/api/google') {
         const g = await google(b.credential, await desk.client()), link = LINK.test(b.link) ? b.link : ''; if (!g) return say({error: 'google'}, 403);
         if (g.sure && await desk.isteam(g.email)) {
-          const key = await desk.pass(g.email); if (from !== url.origin) { await desk.log('in', g.email, g.name, link); return say({team: true, key}) }
+          await desk.agree(g.email, g.name); const key = await desk.pass(g.email); if (from !== url.origin) { await desk.log('in', g.email, g.name, link); return say({team: true, key}) }
           const r = await desk.known(g.email, g.name, link); return say({team: true, key}, 200, r.token ? {'Set-Cookie': `__Host-desk=${r.token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=2592000`} : {}) // on our own address the same login opens the desk
         }
         if ((await desk.gate()).closed && !(g.sure && await desk.allowed(g.email))) { await desk.away(me, g.email, g.name, link); return say({error: 'closed', name: g.name, email: g.email}, 403) }
         await desk.log('in', g.email, g.name, link);
+        await desk.agree(g.email, g.name);
         await desk.person(me, token, {kind: 'joined', name: g.name, contact: g.email, country: line(b.country, 60), title: line(b.title, 160), body: '', grade: '', score: 0, device: line(b.device, 80), checked: true});
         return say({name: g.name, email: g.email, key: g.sure ? await desk.pass(g.email) : ''});
       }
