@@ -25,6 +25,9 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url), path = url.pathname, from = req.headers.get('Origin') || '', ok = sites(env).includes(from) || from === url.origin, desk = env.COUNTER.get(env.COUNTER.idFromName('all'));
     if (url.hostname.startsWith('www.') && req.method === 'GET') return Response.redirect(req.url.replace('//www.', '//'), 301);
+    const front = path === '/' || path === '/index.html';
+    if (req.method === 'GET' && env.HOME && url.hostname.endsWith('.workers.dev') && (/^\/(for|gift)\//.test(path) || (env.MOVE === 'all' && (front || path === '/admin')))) return Response.redirect(env.HOME + path + url.search, 302);
+    if (front) return env.ASSETS.fetch(req);
     const head = {'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Origin', 'X-Content-Type-Options': 'nosniff', ...(ok ? {'Access-Control-Allow-Origin': from} : {})};
     const say = (o, status = 200, more = {}) => new Response(JSON.stringify(o), {status, headers: {...head, ...more}});
     if (path === '/admin') return page();
