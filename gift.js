@@ -1,7 +1,7 @@
 // For somebody who came in with a gift page (/gift/ and a name). The whole site is theirs to explore, and the call is already given,
 // so every place that would offer paid help offers the gift instead. Nobody else ever sees any of this.
 if(self.GIFT){
-  const G=self.GIFT,who=G.host||'us',to='/gift/'+G.slug+'#send',el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e},$=i=>document.getElementById(i),all=s=>document.querySelectorAll(s);
+  const G=self.GIFT,who=G.host||'us',to='/for/'+G.slug+'#send',el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e},$=i=>document.getElementById(i),all=s=>document.querySelectorAll(s);
   document.documentElement.classList.add('gifted');
   const go=()=>location.href=to,link=(c,x)=>{const a=el('a',c,x);a.href=to;return a},talk='Talk to '+who;
   // in the header, on every page

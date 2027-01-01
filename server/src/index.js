@@ -23,11 +23,11 @@ const KINDS = ['joined', 'trip', 'call', 'plan', 'course', 'letter', 'stuck', 't
 
 export default {
   async fetch(req, env) {
-    const url = new URL(req.url), path = url.pathname, from = req.headers.get('Origin') || '', ok = sites(env).includes(from), desk = env.COUNTER.get(env.COUNTER.idFromName('all'));
+    const url = new URL(req.url), path = url.pathname, from = req.headers.get('Origin') || '', ok = sites(env).includes(from) || from === url.origin, desk = env.COUNTER.get(env.COUNTER.idFromName('all'));
     const head = {'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Origin', 'X-Content-Type-Options': 'nosniff', ...(ok ? {'Access-Control-Allow-Origin': from} : {})};
     const say = (o, status = 200, more = {}) => new Response(JSON.stringify(o), {status, headers: {...head, ...more}});
     if (path === '/admin') return page();
-    if (path.startsWith('/gift/') && req.method === 'GET') return gift(await desk.gift(path.slice(6).replace(/\/$/, '').toLowerCase()), url);
+    const to = path.match(/^\/(?:for|gift)\/([^/]*)\/?$/); if (to && req.method === 'GET') return gift(await desk.gift(to[1].toLowerCase()), url); // /gift/ is the older form
     if (path.startsWith('/api/admin/')) return admin(req, env, desk, path.slice(11), url, say);
     if (req.method === 'OPTIONS') return new Response(null, {status: ok ? 204 : 403, headers: {...head, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400'}});
     if (path === '/trip' && req.method === 'GET') return say({name: 'Studio Peripatos AI', ok: true});

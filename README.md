@@ -73,4 +73,4 @@ The team's private page is https://studio-peripatos.studioperipatos.workers.dev/
 
 ## Gifts
 
-A consultation can be given to somebody as a gift. Make the page at /admin, People, Gifts. The link (/gift/ and a name) opens the whole website for that person, on up to six devices. `server/src/gift.html` is the gift page, `gift.js` changes the website for them: a Gift button in the header, and the gift wherever paid help would be offered. Names live only in the database, never in this repository.
+A consultation can be given to somebody as a gift. Make the page at /admin, People, Gifts. The link (/for/ and a name) opens the whole website for that person, on up to six devices. `server/src/gift.html` is the gift page, `gift.js` changes the website for them: a Gift button in the header, and the gift wherever paid help would be offered. Names live only in the database, never in this repository.
