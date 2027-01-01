@@ -60,3 +60,7 @@ The team's private page is https://studio-peripatos.studioperipatos.workers.dev/
 - Trip plans can be written by an AI through the small server in `server/`. Its address goes in `config.js`. When that is empty, or the AI is busy or over its daily limit, the rules in `planner.js` write the plan instead. Never put a key in these files: anyone can read them.
 - When the web address changes, replace `manty98.github.io/studio-peripatos` in `index.html`, `pdf.js`, `404.html` and here.
 - `pdf.js` includes the QR code generator by Kazuhiko Arase (MIT licence). The Figtree and Caveat fonts are under the SIL Open Font License.
+
+## Hidden stories
+
+`trails.js` holds the hand-written trips built around one idea. To add one, copy a block that starts with `@` and change the words. The map, the skills page and the planner pick it up by themselves.

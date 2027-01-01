@@ -1282,3 +1282,9 @@ Attar making=pm|An old distillery and its copper stills`.split('\n').forEach(l=>
   const fit=()=>{if(!say)return;const c=getComputedStyle(say),h=Math.ceil(say.offsetHeight-parseFloat(c.paddingTop)-parseFloat(c.paddingBottom));if(h>0&&say._h!==h){say._h=h;say.style.setProperty('--sayh',h+'px')}},ro=new ResizeObserver(fit);
   b.onclick=()=>{if(to)scrollTo({top:(to.closest('[data-story],#fst')||to).getBoundingClientRect().top+scrollY+2,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};
   const soon=()=>{setTimeout(put,60);setTimeout(put,500);setTimeout(put,1400)};addEventListener('hashchange',soon);mq.addEventListener('change',put);soon()})();
+
+// ---- hidden stories on the skills page: a few, then all ----
+(()=>{const u=document.getElementById('tales'),m=document.getElementById('talem'),L=Object.values(self.TRAILS||{});if(!u||!L.length)return;const home=self.__c?.home?.name,near=x=>TRAVEL.land(x.place)===home;let all=false;
+  // a mix from home and abroad first, a different handful every day
+  const d=Math.floor(Date.now()/864e5),spin=a=>a.map((x,i)=>a[(i+d*3)%a.length]),H=spin(L.filter(near)),A=spin(L.filter(x=>!near(x))),O=[];for(let i=0;i<Math.max(H.length,A.length);i++){if(H[i])O.push(H[i]);if(A[i])O.push(A[i])}
+  const draw=()=>{u.replaceChildren(...(all?O:O.slice(0,6)).map(x=>{const l=document.createElement('li'),a=document.createElement('a'),b=document.createElement('b'),s=document.createElement('span');a.href='#plan';a.dataset.wish=x.name;b.textContent=x.name;s.textContent=x.place;a.append(b,s);l.append(a);return l}));m.hidden=all||O.length<7;m.textContent=`See all ${O.length} stories`};m.onclick=()=>{all=true;draw();u.children[6]?.querySelector('a').focus({preventScroll:true})};draw()})();
