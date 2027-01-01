@@ -24,6 +24,7 @@ const KINDS = ['joined', 'trip', 'call', 'plan', 'course', 'letter', 'stuck', 't
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), path = url.pathname, from = req.headers.get('Origin') || '', ok = sites(env).includes(from) || from === url.origin, desk = env.COUNTER.get(env.COUNTER.idFromName('all'));
+    if (url.hostname.startsWith('www.') && req.method === 'GET') return Response.redirect(req.url.replace('//www.', '//'), 301);
     const head = {'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Origin', 'X-Content-Type-Options': 'nosniff', ...(ok ? {'Access-Control-Allow-Origin': from} : {})};
     const say = (o, status = 200, more = {}) => new Response(JSON.stringify(o), {status, headers: {...head, ...more}});
     if (path === '/admin') return page();
