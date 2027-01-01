@@ -9,7 +9,7 @@ if(self.GIFT){
   // paid help becomes the gift
   const hand=document.querySelector('.stk.hand');
   const off=e=>{if(e)e.style.display='none'}; // hidden and not removed, because the plan page still writes into them
-  if(hand){[...hand.children].forEach(off);const o=el('div','do');o.append(link('btn',talk));hand.prepend(el('h2','','When one of these feels right'),el('p','lead',`Talk it through with ${who}. It is your gift from ${G.from}, so there is nothing to pay. Keep as many ideas as you like first.`),o)}
+  if(hand){[...hand.children].forEach(off);const o=el('div','do');o.append(link('btn',talk));hand.prepend(el('h2','','When one of these feels right'),el('p','lead',`These trips are inspiration. To make one real, talk it through with ${who}. That conversation is your gift from ${G.from}, so there is nothing to pay for it.`),o)}
   all('[data-book=call][data-skill]').forEach(b=>{const s=b.closest('section');s.querySelector('h2').textContent='Like the sound of this?';s.querySelector('.lead').textContent=`Talk it through with ${who}. It is part of your gift from ${G.from}.`;s.querySelector('.do').replaceChildren(link('btn',talk))});
   all('[data-page=home] li:has([data-fee]),[data-page=how] .words li:has([data-fee])').forEach(l=>{const p=el('p');p.append(el('b','','Your gift.'),` ${G.from} has given you a conversation with ${who}. Explore first, then talk. `,link('',talk));l.replaceChildren(el('h3','','With '+who),p)});
   all('details:has([data-fee]),[data-book=prep]').forEach(e=>off(e.closest('.prep')||e));off($('csend')?.closest('.stk'));
