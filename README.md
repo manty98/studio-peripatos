@@ -80,3 +80,5 @@ A consultation can be given to somebody as a gift. Make the page at /admin, Peop
 
 `server/src/viator.js` finds classes for a trip: same skill, same town, or else the same country. `book.js` shows up to three on the trip page. Gift visitors do not see them.
 It needs the secret `VIATOR_KEY` in Cloudflare (Workers, studio-peripatos, Settings, Variables and Secrets). Never put the key in this repository. Without it nothing shows. A search is kept for an hour at most, which is Viator's limit.
+
+Klook is a link to its search, shown only in countries where it has plenty of classes. It needs `self.KLOOK` in `config.js`, which is not a secret.
