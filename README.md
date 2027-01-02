@@ -75,3 +75,8 @@ The team's private page is https://findperipatos.online/admin. It shows the peop
 ## Gifts
 
 A consultation can be given to somebody as a gift. Make the page at /admin, People, Gifts. The link (/for/ and a name) opens the whole website for that person, on up to six devices. `server/src/gift.html` is the gift page, `gift.js` changes the website for them: a Gift button in the header, and the gift wherever paid help would be offered. Names live only in the database, never in this repository.
+
+## Classes from Viator
+
+`server/src/viator.js` finds classes for a trip: same skill, same town, or else the same country. `book.js` shows up to three on the trip page. Gift visitors do not see them.
+It needs the secret `VIATOR_KEY` in Cloudflare (Workers, studio-peripatos, Settings, Variables and Secrets). Never put the key in this repository. Without it nothing shows. A search is kept for an hour at most, which is Viator's limit.

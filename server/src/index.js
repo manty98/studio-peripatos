@@ -2,6 +2,7 @@
 // It keeps the AI out of reach of strangers: only our site may call it, each visitor gets a few plans a day,
 // and there is one limit for everybody, so the free allowance cannot be drained.
 // It also serves the team's desk at /admin and keeps what the website sends (see desk.js).
+import {classes} from './viator.js';
 import {RULES} from './rules.js';
 import {Counter, day, sha} from './desk.js';
 import {google} from './google.js';
@@ -37,7 +38,7 @@ export default {
     if (path === '/trip' && req.method === 'GET') return say({name: 'Studio Peripatos AI', ok: true});
     if (path === '/api/skills' && req.method === 'GET') return say(await desk.live(), 200, {'Cache-Control': 'public, max-age=300'});
     if (path === '/api/google' && req.method === 'GET') return say(await desk.gate(), 200, {'Cache-Control': 'public, max-age=30'});
-    if (req.method !== 'POST' || !['/trip', '/api/enter', '/api/google', '/api/person', '/api/skill', '/api/count', '/api/forget', '/api/door', '/api/plan', '/api/mine', '/api/unplan', '/api/visit', '/api/link', '/api/gift'].includes(path)) return say({error: 'not_found'}, 404);
+    if (req.method !== 'POST' || !['/trip', '/api/enter', '/api/google', '/api/person', '/api/skill', '/api/count', '/api/forget', '/api/door', '/api/plan', '/api/mine', '/api/unplan', '/api/visit', '/api/link', '/api/gift', '/api/book'].includes(path)) return say({error: 'not_found'}, 404);
     if (!ok) return say({error: 'not_allowed'}, 403);
 
     const raw = await req.text();
@@ -77,6 +78,12 @@ export default {
         await desk.agree(g.email, g.name);
         await desk.person(me, token, {kind: 'joined', name: g.name, contact: g.email, country: line(b.country, 60), title: line(b.title, 160), body: '', grade: '', score: 0, device: line(b.device, 80), checked: true});
         return say({name: g.name, email: g.email, key: g.sure ? await desk.pass(g.email) : ''});
+      }
+      // real classes on Viator for a trip somebody built. Without a key it says off and the page shows nothing
+      if (path === '/api/book') {
+        const skill = line(b.skill, 60), place = line(b.place, 80), cur = ['USD', 'EUR', 'GBP', 'AUD', 'CAD'].includes(b.cur) ? b.cur : 'USD'; if (skill.length < 3 || !place) return say({error: 'bad_request'}, 400);
+        if (!env.VIATOR_KEY) return say({off: true}); if (!await desk.bookroom(me)) return say({error: 'limit'}, 429);
+        try { return say(await classes(env, skill, place, cur)) } catch (e) { console.error('viator', e?.message); return say({list: []}) }
       }
       if (path === '/api/door') return say({team: await desk.door(me, line(b.email, 120))});
       if (path === '/api/plan') {

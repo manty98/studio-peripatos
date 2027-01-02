@@ -147,6 +147,7 @@ export class Counter extends DurableObject {
 
   // ---- what the website sends ----
   // no more than 60 alerts a day, so nobody can fill the team's inbox
+  bookroom(who) { return this.room(who, 'book', 80, 4000) }
   alertroom() { return this.room('desk', 'alert', 60, 60) }
   async person(who, token, p) {
     // somebody who is already let in, but filled in the form instead of logging in. Nothing to ask the team, so it is only noted in the log
