@@ -180,7 +180,8 @@ export class Counter extends DurableObject {
     this.sql.exec('DELETE FROM plans WHERE email = ? AND id NOT IN (SELECT id FROM plans WHERE email = ? ORDER BY saved DESC, at DESC LIMIT 100)', email, email);
     return '';
   }
-  async mine(key) { const e = await this.owner(key); return e ? this.all('SELECT id, body FROM plans WHERE email = ? AND saved = 1 ORDER BY at DESC LIMIT 30', e).map(r => ({id: r.id, trip: JSON.parse(r.body)})) : null }
+  // every trip they built, whether or not they pressed Save it. Removing one deletes it here too
+  async mine(key) { const e = await this.owner(key); return e ? this.all('SELECT id, body FROM plans WHERE email = ? ORDER BY at DESC LIMIT 60', e).map(r => ({id: r.id, trip: JSON.parse(r.body)})) : null }
   async unplan(key, id) { const e = await this.owner(key); if (!e) return false; this.sql.exec('DELETE FROM plans WHERE id = ? AND email = ?', id, e); return true }
   async read(token, id) { return await this.team(token) ? this.one('SELECT text, body FROM plans WHERE id = ?', id) || {text: '', body: '{}'} : null }
   skill(who, name, place, asked) {
