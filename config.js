@@ -8,6 +8,6 @@ if(/^www\./.test(location.hostname))location.replace(location.href.replace('//ww
 self.AI_SERVER=/^https:/.test(location.href)&&!/github\.io$/.test(location.hostname)?location.origin:'https://studio-peripatos.studioperipatos.workers.dev';
 
 // Our Klook partner link, up to and including k_site= (from affiliate.klook.com, Create link). It is not a secret: every link shows it. Empty means no Klook links.
-self.KLOOK='';
+self.KLOOK='https://affiliate.klook.com/redirect?aid=151705&aff_adid=1735940&k_site=';
 
 if(self.AI_SERVER)document.querySelectorAll('[data-ai]').forEach(e=>e.hidden=false);
